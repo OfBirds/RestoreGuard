@@ -92,6 +92,10 @@ public class PlexTests
         Assert.Equal(Severity.Red, finding.Severity);
         Assert.Contains("com.plexapp.plugins.library.db-2026-12-14", finding.Evidence);
         Assert.Contains("4.0 days old (limit 3.5)", finding.Evidence);
+
+        // The configured limit is printed as configured, not rounded (0.25 once read "0.3").
+        var tight = Assert.Single(Run(Healthy(Backup("2026-12-18", 14)), Options with { MaxBackupAge = TimeSpan.FromDays(0.25) }));
+        Assert.Contains("0.6 days old (limit 0.25)", tight.Evidence);
     }
 
     [Fact]

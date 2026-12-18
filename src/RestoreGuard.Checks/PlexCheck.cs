@@ -58,7 +58,7 @@ public sealed class PlexCheck(PlexState state, PlexOptions options) : ICheck
             {
                 yield return new Finding(
                     "plex-backup/stale", Severity.Red, LibraryDb, options.Host,
-                    FormattableString.Invariant($"Newest Plex database backup '{newest.Name}' is {age.TotalDays:F1} days old (limit {options.MaxBackupAge.TotalDays:0.#})."),
+                    FormattableString.Invariant($"Newest Plex database backup '{newest.Name}' is {age.TotalDays:F1} days old (limit {options.MaxBackupAge.TotalDays:0.##})."),
                     "Plex runs scheduled tasks only inside its maintenance window and while the server is up — check the window, the task setting, and Logs/Plex Media Server.log for backup errors.");
             }
 
