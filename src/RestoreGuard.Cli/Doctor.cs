@@ -205,16 +205,20 @@ public static class Doctor
         IObjectStorageProvider? objectStorage = null)
     {
         var probes = BuildProbes(config);
-        if (probes.Count == 0 && config.ObjectStorageBuckets is not { Count: > 0 })
+        // Report destinations count as configuration: audit delivers to them even with
+        // no audit surface, so doctor must verify them rather than bail out.
+        if (probes.Count == 0 && config.ObjectStorageBuckets is not { Count: > 0 }
+            && config.Reporting is null && config.ReportingFile is null)
         {
             Console.WriteLine("Nothing configured — every section of restoreguard.json is optional, but at least one is needed.");
             return 2;
         }
 
+        var sinks = ReportPublisher.BuildSinks(config, configDir);
         var hostCount = probes.Select(p => p.Host)
             .Concat((config.ObjectStorageBuckets ?? []).Select(b => b.Name))
             .Distinct().Count();
-        Console.WriteLine($"RestoreGuard doctor — probing {probes.Count + (config.ObjectStorageBuckets?.Count ?? 0)} requirement(s) across {hostCount} host(s)…");
+        Console.WriteLine($"RestoreGuard doctor — probing {probes.Count + (config.ObjectStorageBuckets?.Count ?? 0) + sinks.Count} requirement(s) across {hostCount} host(s)…");
         Console.WriteLine();
 
         var results = await Task.WhenAll(probes.Select(async p =>
@@ -268,7 +272,7 @@ public static class Doctor
 
         // Report destinations are prerequisites too: a nightly audit whose report
         // can't be delivered is exit-1 every night — catch that here instead.
-        var sinkResults = await Task.WhenAll(ReportPublisher.BuildSinks(config, configDir).Select(async sink =>
+        var sinkResults = await Task.WhenAll(sinks.Select(async sink =>
         {
             try
             {
