@@ -15,10 +15,10 @@ public class DumpListingParserTests
         Assert.Equal(34, artifacts.Count);
         Assert.All(artifacts, a => Assert.Equal(BackupTier.LogicalDb, a.Tier));
 
-        var mh = Assert.Single(artifacts, a => a.TargetService == "mulberryheron-prod-postgres-1");
-        Assert.Equal(704922, mh.SizeBytes);
-        Assert.Equal("pg_dumpall", mh.Method);
-        Assert.Equal(new DateOnly(2026, 7, 4), DateOnly.FromDateTime(mh.Timestamp.UtcDateTime));
+        var app = Assert.Single(artifacts, a => a.TargetService == "exampleapp-prod-postgres-1");
+        Assert.Equal(704922, app.SizeBytes);
+        Assert.Equal("pg_dumpall", app.Method);
+        Assert.Equal(new DateOnly(2026, 7, 4), DateOnly.FromDateTime(app.Timestamp.UtcDateTime));
 
         var secrets = artifacts.Where(a => a.TargetService == "app-secrets").ToList();
         Assert.Equal(8, secrets.Count);
@@ -31,9 +31,9 @@ public class DumpListingParserTests
         var artifacts = DumpListingParser.Parse(
             Fixtures.Read("dump-listing-lab55.tsv"), "lab55:/var/backups/db-prod");
 
-        var fuel = artifacts.Where(a => a.TargetService == "fuel-prod-postgres-1").ToList();
-        Assert.Equal(8, fuel.Count); // 7-day retention + today's dump
+        var appfour = artifacts.Where(a => a.TargetService == "appfour-prod-postgres-1").ToList();
+        Assert.Equal(8, appfour.Count); // 7-day retention + today's dump
         Assert.Equal(new DateOnly(2026, 7, 4),
-            DateOnly.FromDateTime(fuel.Max(a => a.Timestamp).UtcDateTime));
+            DateOnly.FromDateTime(appfour.Max(a => a.Timestamp).UtcDateTime));
     }
 }

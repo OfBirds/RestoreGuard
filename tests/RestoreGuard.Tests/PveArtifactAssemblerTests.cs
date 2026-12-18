@@ -24,14 +24,14 @@ public class PveArtifactAssemblerTests
         Assert.Equal(32, artifacts.Count);
         Assert.All(artifacts, a => Assert.Equal(BackupTier.PbsImage, a.Tier));
 
-        // vmid 100: ubi is LXC on pve, haos is VM on host1 — ct snapshots belong to ubi.
+        // vmid 100: ubi is LXC on pve, homeassist is VM on pve1 — ct snapshots belong to ubi.
         Assert.Equal(8, artifacts.Count(a => a.TargetService == "ubi"));
-        // vmid 102: debbie is a stopped VM on pve, boombox is LXC on host1.
-        Assert.Equal(8, artifacts.Count(a => a.TargetService == "boombox"));
-        // vmid 104: programming is a VM on pve, plex is LXC on host1 — ct/104 is plex.
+        // vmid 102: debbie is a stopped VM on pve, nas1 is LXC on pve1.
+        Assert.Equal(8, artifacts.Count(a => a.TargetService == "nas1"));
+        // vmid 104: programming is a VM on pve, plex is LXC on pve1 — ct/104 is plex.
         Assert.Equal(8, artifacts.Count(a => a.TargetService == "plex"));
         Assert.DoesNotContain(artifacts, a => a.TargetService == "programming");
-        Assert.Equal(8, artifacts.Count(a => a.TargetService == "pdm"));
+        Assert.Equal(8, artifacts.Count(a => a.TargetService == "svc1"));
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class PveArtifactAssemblerTests
         List<PveGuest> guests =
         [
             new(500, "alpha", "pve", ServiceKind.Lxc, "running"),
-            new(500, "bravo", "host1", ServiceKind.Lxc, "running"),
+            new(500, "bravo", "pve1", ServiceKind.Lxc, "running"),
         ];
         List<PbsSnapshot> snaps =
         [
