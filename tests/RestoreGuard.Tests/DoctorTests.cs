@@ -212,6 +212,30 @@ public class DoctorTests
         Assert.Contains("Object Lock is not enabled", output.ToString());
     }
 
+    [Fact]
+    public async Task ReportingOnlyConfig_VerifiesDestinationsInsteadOfNothingConfigured()
+    {
+        var reportDir = Directory.CreateTempSubdirectory("rg-doctor-reporting");
+        var empty = new RestoreGuardConfig([], null, null, 26, null, null, null, null, null, null);
+        var reportingOnly = empty with { Reporting = new ReportingConfig(new FolderSinkConfig(reportDir.FullName)) };
+        var output = new StringWriter();
+        var original = Console.Out;
+        try
+        {
+            Console.SetOut(output);
+            Assert.Equal(2, await Doctor.RunAsync(empty, new DoctorSsh(), reportDir.FullName));
+            Assert.Equal(0, await Doctor.RunAsync(reportingOnly, new DoctorSsh(), reportDir.FullName));
+        }
+        finally
+        {
+            Console.SetOut(original);
+            reportDir.Delete(recursive: true);
+        }
+
+        Assert.Contains("Nothing configured", output.ToString());
+        Assert.Contains("report destination writable", output.ToString());
+    }
+
     private sealed class FakeStorage(bool lockEnabled) : IObjectStorageProvider
     {
         public Task<S3BucketAudit> GetBucketAsync(

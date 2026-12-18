@@ -23,6 +23,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and node protection checks plus read-only Doctor RBAC preflight.
 - Guided setup support for Kubernetes/K3s clusters, with live readiness and
   optional Velero Backup-resource probes.
+
+### Fixed
+
+- **Active off-site sync state:** an unfinished current run no longer overwrites
+  the last completed result. `maxRunAgeHours` bounds the execution window; a
+  job that exceeds it emits a RED hung finding instead of being treated as a
+  successful or immediately failed mirror. A first observed log run and a
+  fresh TrueNAS RUNNING task are explicitly YELLOW, never silently green.
+  (Was misfiled under 0.1.13; it has not shipped in any release yet.)
+- `doctor` no longer stops at "Nothing configured" when only report destinations
+  are configured: it now verifies them, since `audit` delivers to them.
+
+## [0.1.15] - 2026-07-22
+
+_This section was missing when 0.1.15 shipped. Its entries sat under Unreleased
+until 2026-12-18._
+
+### Added
+
 - New check: `dashboard-registration-drift`
   - Detects Docker containers with published ports that are not registered in Homepage dashboard
   - Finding codes: 
@@ -116,11 +135,6 @@ Six new checks, all live-verified against the development lab before release.
   RED `offsite/never-ran` instead of silently checking nothing. `pbsOffsite`
   keeps working as the legacy single-job flavor. Wizard section parses the log
   live (shows the last run + rc before accepting); doctor preflights log + remote.
-- **Active off-site sync state:** an unfinished current run no longer overwrites
-  the last completed result. `maxRunAgeHours` bounds the execution window; a
-  job that exceeds it emits a RED hung finding instead of being treated as a
-  successful or immediately failed mirror. A first observed log run and a
-  fresh TrueNAS RUNNING task are explicitly YELLOW, never silently green.
 - **ZFS snapshot & replication check** (`zfsReplications`): sanoid/syncoid or
   plain `zfs send` on any SSH host. Source dataset must keep getting snapshots
   (`zfs-replication/no-snapshots`, `/snapshot-stale`); a configured replica's
@@ -200,7 +214,9 @@ backup-integrity and restore-drift auditor for homelabs.
   SSH command, and graceful `Ctrl+C` cancellation that still emits a partial
   report.
 
-[Unreleased]: https://github.com/OfBirds/RestoreGuard/compare/v0.1.13...HEAD
+[Unreleased]: https://github.com/OfBirds/RestoreGuard/compare/v0.1.15...HEAD
+[0.1.15]: https://github.com/OfBirds/RestoreGuard/compare/v0.1.14...v0.1.15
+[0.1.14]: https://github.com/OfBirds/RestoreGuard/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/OfBirds/RestoreGuard/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/OfBirds/RestoreGuard/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/OfBirds/RestoreGuard/compare/v0.1.10...v0.1.11
