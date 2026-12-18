@@ -3,6 +3,7 @@ using RestoreGuard.Providers;
 using RestoreGuard.Providers.Docker;
 using RestoreGuard.Providers.Pve;
 using RestoreGuard.Providers.Kubernetes;
+using RestoreGuard.Providers.Plex;
 using RestoreGuard.Providers.S3;
 
 namespace RestoreGuard.Tests;
@@ -39,7 +40,8 @@ public class DoctorTests
             new("onedrive push", "lab99", "/var/log/pbs-onedrive-sync.log", "onedrive:"),
             new("usb copy", "lab55", "/var/log/usb-sync.log"),
         ],
-        SqliteBackupDirs: [new("appdata copies", "lab98", "/backups/appdata")]);
+        SqliteBackupDirs: [new("appdata copies", "lab98", "/backups/appdata")],
+        Plex: new PlexConfig("myplexhost"));
 
     [Fact]
     public void EveryConfiguredSurfaceGetsAProbe()
@@ -49,10 +51,10 @@ public class DoctorTests
         // 2 docker + 1 dumps + 2 pve + 2 storage-content + 1 truenas + 1 legacy-offsite
         // + 2 maintenance (version + datastore list for host backups) + 2 smart
         // + 6 file-backup + 2 restore-canary + 3 zfs (source+target, source-only)
-        // + 2 offsite jobs + 1 sqlite dir
-        Assert.Equal(27, probes.Count);
+        // + 2 offsite jobs + 1 sqlite dir + 2 plex (data dir + library db)
+        Assert.Equal(29, probes.Count);
         Assert.Equal(
-            ["db-dumps", "docker", "file-backup", "offsite", "pbs-maintenance", "pbs-offsite", "pve", "restore-canary", "smart", "sqlite", "truenas", "zfs-replication"],
+            ["db-dumps", "docker", "file-backup", "offsite", "pbs-maintenance", "pbs-offsite", "plex", "pve", "restore-canary", "smart", "sqlite", "truenas", "zfs-replication"],
             probes.Select(p => p.Area).Distinct().Order(StringComparer.Ordinal).ToList());
         // The sqlite scan dir gets an existence preflight.
         Assert.Single(probes, p => p.Area == "sqlite" && p.Command == "[ -d '/backups/appdata' ]");
@@ -110,6 +112,24 @@ public class DoctorTests
         Assert.Contains("borg list --short --last 1", borg.Command);
         Assert.Contains("'etc/fstab'", borg.Command);
         Assert.Contains("canary '/etc/fstab' restores from the latest snapshot (borg)", borg.Requirement);
+    }
+
+    [Fact]
+    public void PlexDoctor_ProbesDataDirAndDatabase_AndOnlyACustomBackupDir()
+    {
+        var config = new RestoreGuardConfig([], null, null, 26, null, null, null, null, null, null);
+
+        var probes = Doctor.BuildProbes(config with { Plex = new PlexConfig("myplexhost") });
+
+        Assert.All(probes, p => Assert.Equal(("myplexhost", "plex"), (p.Host, p.Area)));
+        Assert.Equal(
+            ["test -d '/var/lib/plexmediaserver/Library/Application Support/Plex Media Server'",
+             "test -r '/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Plug-in Support/Databases/com.plexapp.plugins.library.db'"],
+            probes.Select(p => p.Command));
+
+        // A custom backup dir can be wrong on its own: preflight it with the audit's own test.
+        var custom = Doctor.BuildProbes(config with { Plex = new PlexConfig("myplexhost", BackupDir: "/mnt/plex-backups") });
+        Assert.Equal("cd '/mnt/plex-backups' && test -r .", custom[^1].Command);
     }
 
     [Fact]

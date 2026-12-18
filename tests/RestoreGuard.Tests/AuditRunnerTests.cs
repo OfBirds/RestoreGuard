@@ -3,6 +3,7 @@ using RestoreGuard.Cli;
 using RestoreGuard.Providers;
 using RestoreGuard.Providers.Docker;
 using RestoreGuard.Providers.Kubernetes;
+using RestoreGuard.Providers.Plex;
 
 namespace RestoreGuard.Tests;
 
@@ -16,6 +17,12 @@ file sealed class HalfDeadLabSsh : ISshProvider
         Task.FromResult(hostAlias == "goodhost"
             ? new SshResult(0, "[]", "")
             : new SshResult(-1, "", $"ssh to '{hostAlias}' timed out after 120s (command: {command[..Math.Min(20, command.Length)]}...)"));
+}
+
+file sealed class PlexHostSsh(string stdout) : ISshProvider
+{
+    public Task<SshResult> RunAsync(string hostAlias, string command, CancellationToken ct = default) =>
+        Task.FromResult(new SshResult(0, stdout, ""));
 }
 
 // reports-env collection: with no reporting configured the audit persists to the
@@ -36,7 +43,8 @@ public class AuditRunnerTests : IDisposable
         _dir.Delete(recursive: true);
     }
 
-    private static async Task<(int Exit, string StdOut, string StdErr)> RunAsync(RestoreGuardConfig config, string configDir)
+    private static async Task<(int Exit, string StdOut, string StdErr)> RunAsync(
+        RestoreGuardConfig config, string configDir, ISshProvider? ssh = null)
     {
         var stdout = new StringWriter();
         var stderr = new StringWriter();
@@ -45,7 +53,7 @@ public class AuditRunnerTests : IDisposable
         {
             Console.SetOut(stdout);
             Console.SetError(stderr);
-            var exit = await AuditRunner.RunAsync(config, configDir, new HalfDeadLabSsh(), jsonOutput: true);
+            var exit = await AuditRunner.RunAsync(config, configDir, ssh ?? new HalfDeadLabSsh(), jsonOutput: true);
             return (exit, stdout.ToString(), stderr.ToString());
         }
         finally
@@ -100,6 +108,43 @@ public class AuditRunnerTests : IDisposable
             e => e!.Contains("deadhost"));
         Assert.Contains("auditing: 8 probe(s)", progress);
         Assert.Contains("FAIL  [k8s] deadhost", progress);
+    }
+
+    [Fact]
+    public async Task Plex_ProbeFeedsInventoryArtifactsAndItsCheck()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var ssh = new PlexHostSsh($"""
+            process running
+            db {now} 4096
+            file {now - 3600} 2048 com.plexapp.plugins.library.db-2026-12-18
+            file {now - 3600} 32768 com.plexapp.plugins.library.db-2026-12-18-shm
+            """);
+        var config = new RestoreGuardConfig([], null, null, 26, null, null, null, null, null, null,
+            Plex: new PlexConfig("plexhost"));
+
+        var (exit, stdout, progress) = await RunAsync(config, _dir.FullName, ssh);
+
+        Assert.Equal(0, exit); // YELLOW only
+        using var report = JsonDocument.Parse(stdout);
+        Assert.Equal(1, report.RootElement.GetProperty("counts").GetProperty("backupArtifacts").GetInt32());
+        var finding = Assert.Single(report.RootElement.GetProperty("findings").EnumerateArray());
+        Assert.Equal("plex-db/hot-copy-risk", finding.GetProperty("ruleId").GetString());
+        Assert.Contains("ok    [plex] plexhost", progress);
+    }
+
+    [Fact]
+    public async Task PlexProviderFailure_IsPartialNeverGreen()
+    {
+        var config = new RestoreGuardConfig([], null, null, 26, null, null, null, null, null, null,
+            Plex: new PlexConfig("deadhost"));
+
+        var (exit, stdout, progress) = await RunAsync(config, _dir.FullName);
+
+        Assert.Equal(1, exit);
+        using var report = JsonDocument.Parse(stdout);
+        Assert.True(report.RootElement.GetProperty("partial").GetBoolean());
+        Assert.Contains("FAIL  [plex] deadhost", progress);
     }
 
     [Fact]

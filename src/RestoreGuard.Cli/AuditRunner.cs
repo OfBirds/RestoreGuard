@@ -12,6 +12,7 @@ using RestoreGuard.Providers.Pve;
 using RestoreGuard.Providers.Smart;
 using RestoreGuard.Providers.TrueNas;
 using RestoreGuard.Providers.Kubernetes;
+using RestoreGuard.Providers.Plex;
 using RestoreGuard.Providers.S3;
 
 namespace RestoreGuard.Cli;
@@ -84,6 +85,9 @@ public static class AuditRunner
         var sqliteTasks = (config.SqliteBackupDirs ?? [])
             .Select(s => Track("sqlite", $"{s.Alias} ({s.Name})", sqliteProvider.GetAsync(s)))
             .ToList();
+        var plexTask = config.Plex is { } plex
+            ? Track("plex", plex.Alias, new PlexProvider(ssh).GetAsync(plex))
+            : Task.FromResult<(string, PlexState?, string?)>(("", null, null));
         var objectStorageProvider = new S3ObjectStorageProvider();
         var objectStorageTasks = (config.ObjectStorageBuckets ?? [])
             .Select(bucket => Track("s3", bucket.Name, objectStorageProvider.GetBucketAsync(bucket, configDir)))
@@ -239,6 +243,11 @@ public static class AuditRunner
             if (error is not null) providerErrors.Add($"{host}: {error}");
         }
 
+        var (plexHost, plexState, plexError) = plexTask.Result;
+        if (plexState is not null && config.Plex is { } plexSource)
+            artifacts.AddRange(PlexProvider.ToArtifacts(plexState, plexSource));
+        if (plexError is not null) providerErrors.Add($"{plexHost}: {plexError}");
+
         // Collect dashboard probe results
         var (dashHost, dashResult, dashError) = dashboardTask.Result;
         if (dashError is not null) providerErrors.Add($"{dashHost}: {dashError}");
@@ -293,6 +302,12 @@ public static class AuditRunner
             checks.Add(new PbsMaintenanceCheck(maintenance, new PbsMaintenanceOptions(
                 pmc.Host, TimeSpan.FromDays(pmc.MaxGcAgeDays), TimeSpan.FromHours(pmc.MaxVerifyAgeHours),
                 TimeSpan.FromHours(pmc.MaxSyncJobAgeHours), TimeSpan.FromHours(pmc.MaxHostBackupAgeHours))));
+        }
+        if (plexState is not null && config.Plex is { } plexc)
+        {
+            checks.Add(new PlexCheck(plexState, new PlexOptions(
+                plexc.Alias, plexc.DatabasePath, plexc.EffectiveBackupDir,
+                TimeSpan.FromDays(plexc.MaxBackupAgeDays), plexc.RequireRunning)));
         }
         if (config.FileBackups is { Count: > 0 } fbs)
         {

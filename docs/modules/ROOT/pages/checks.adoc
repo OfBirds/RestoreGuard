@@ -142,6 +142,25 @@ are proof the copy happened mid-write.
 | `sqlite/hot-copy` | RED | the backup directory contains WAL/SHM files — the database(s) next to them were copied while open and may not restore. Copy with `sqlite3 <db> '.backup'` / `VACUUM INTO`, or stop the app during the copy
 |===
 
+== Plex database backups (`plex`)
+
+An image backup of the Plex VM or container is only a crash-consistent copy of
+a live SQLite database. Plex's own scheduled task (*Backup database every three
+days*) writes proper copies (`com.plexapp.plugins.library.db-YYYY-MM-DD`) next
+to the library database. These rules prove that the task still works. The
+check uses one read-only SSH probe: it reads process names from `/proc` and
+`stat`s the database and the backups. Nothing is opened or copied.
+
+[cols="2,1,4"]
+|===
+| `plex-backup/never-ran` | RED | no native backup exists, or the backup directory is missing or unreadable. Enable the scheduled backup task in Plex
+| `plex-backup/stale` | RED | the newest native backup is older than `maxBackupAgeDays`
+| `plex-backup/empty` | RED | the newest native backup is 0 bytes
+| `plex-db/missing` | RED | the library database is not at the configured path: a wrong `dataDir`, or a dead install
+| `plex-db/hot-copy-risk` | YELLOW | `-wal`/`-shm` files sit next to a dated backup, so a backup was copied or opened while live. For copies of the whole Plex data dir, add them to `sqliteBackupDirs`
+| `plex/not-running` | YELLOW | the Plex Media Server process is down (only with `requireRunning`). It can be intentional: suppress the finding or set `requireRunning: false`
+|===
+
 == ZFS snapshots & replication (`zfsReplications`)
 
 Sanoid/syncoid-style setups (or any `zfs send` pipeline) on hosts outside

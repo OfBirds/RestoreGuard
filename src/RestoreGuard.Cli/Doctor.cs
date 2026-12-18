@@ -1,4 +1,5 @@
 using RestoreGuard.Providers;
+using RestoreGuard.Providers.Plex;
 using RestoreGuard.Providers.S3;
 using RestoreGuard.Checks;
 using RestoreGuard.Core.Model;
@@ -180,6 +181,24 @@ public static class Doctor
             probes.Add(new DoctorProbe(s.Alias, "sqlite",
                 $"[ -d '{s.Path}' ]",
                 $"backup directory '{s.Path}' exists ({s.Name})"));
+        }
+
+        if (config.Plex is { } plex)
+        {
+            probes.Add(new DoctorProbe(plex.Alias, "plex",
+                $"test -d {PlexProvider.Quote(plex.DataDir)}",
+                $"Plex data directory '{plex.DataDir}' exists"));
+            probes.Add(new DoctorProbe(plex.Alias, "plex",
+                $"test -r {PlexProvider.Quote(plex.DatabasePath)}",
+                "Plex library database (com.plexapp.plugins.library.db) readable"));
+            // The default backup dir is the database's own folder — only a custom one
+            // can be wrong independently.
+            if (plex.BackupDir is not null)
+            {
+                probes.Add(new DoctorProbe(plex.Alias, "plex",
+                    $"cd {PlexProvider.Quote(plex.EffectiveBackupDir)} && test -r .",
+                    $"Plex backup directory '{plex.BackupDir}' exists and is listable"));
+            }
         }
 
         foreach (var z in config.ZfsReplications ?? [])

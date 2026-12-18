@@ -1,6 +1,7 @@
 using RestoreGuard.Cli;
 using RestoreGuard.Providers.Docker;
 using RestoreGuard.Providers.FileBackups;
+using RestoreGuard.Providers.Plex;
 using RestoreGuard.Providers.Pve;
 
 namespace RestoreGuard.Tests;
@@ -120,6 +121,41 @@ public class ConfigValidationTests
         };
 
         Assert.Empty(config.Validate());
+    }
+
+    [Fact]
+    public void PlexValidationNamesTheBrokenField()
+    {
+        var errors = (Minimal() with
+        {
+            Plex = new PlexConfig(" ", "var/lib/plex", BackupDir: "", MaxBackupAgeDays: 0),
+        }).Validate();
+
+        Assert.Contains("plex.alias is empty.", errors);
+        Assert.Contains("plex.dataDir 'var/lib/plex' must be an absolute path.", errors);
+        // "" is a half-edit, not a request for the default: say so instead of falling back.
+        Assert.Contains("plex.backupDir '' must be an absolute path (null = Plex's default).", errors);
+        Assert.Contains("plex.maxBackupAgeDays must be positive.", errors);
+        Assert.Contains("plex.dataDir is empty.", (Minimal() with { Plex = new PlexConfig("plex", "") }).Validate());
+    }
+
+    [Fact]
+    public void PlexJson_AliasAloneTakesThePackageDefaults()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, """{ "plex": { "alias": "myplexhost", "backupDir": null } }""");
+
+            var config = RestoreGuardConfig.Load(path);
+
+            Assert.Empty(config.Validate());
+            Assert.Equal(new PlexConfig("myplexhost", PlexConfig.DefaultDataDir, null, 3.5, true), config.Plex);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]

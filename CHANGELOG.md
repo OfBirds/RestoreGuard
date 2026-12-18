@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Read-only Plex Media Server database-backup audit (`plex` section). It checks
+  that Plex's own scheduled backups (`com.plexapp.plugins.library.db-YYYY-MM-DD`)
+  exist, are fresh (`maxBackupAgeDays`, default 3.5) and are non-empty. It also
+  checks that the library database is present, that the server runs, and that
+  no `-wal`/`-shm` file sits next to a backup. Rule IDs:
+  `plex-backup/never-ran`, `plex-backup/stale`, `plex-backup/empty`,
+  `plex-db/missing`, `plex-db/hot-copy-risk` and `plex/not-running`.
+  The audit makes one SSH round trip (`stat` plus a `/proc` process-name check).
+  It never opens or copies a database. Also included: doctor preflight, config
+  validation and sanitized live fixtures. Native backups count as file-level
+  backup artifacts (`plex-native`).
 - Read-only S3-compatible object-storage immutability audits: mandatory bucket
   versioning, optional Object Lock/default retention, and optional newest-object
   freshness through signed GET metadata and bounded `ListObjectsV2` pagination.

@@ -3,6 +3,7 @@ using RestoreGuard.Core;
 using RestoreGuard.Providers.Docker;
 using RestoreGuard.Providers.Pve;
 using RestoreGuard.Providers.Kubernetes;
+using RestoreGuard.Providers.Plex;
 using RestoreGuard.Providers.S3;
 
 namespace RestoreGuard.Cli;
@@ -30,7 +31,8 @@ public sealed record RestoreGuardConfig(
     ReportingConfig? Reporting = null,
     DashboardDriftCliConfig? DashboardDrift = null,
     IReadOnlyList<KubernetesClusterConfig>? KubernetesClusters = null,
-    IReadOnlyList<S3BucketConfig>? ObjectStorageBuckets = null)
+    IReadOnlyList<S3BucketConfig>? ObjectStorageBuckets = null,
+    PlexConfig? Plex = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -262,6 +264,18 @@ public sealed record RestoreGuardConfig(
                 errors.Add($"objectStorageBuckets[{i}].maxListKeys must be between 1 and 1000.");
             if (bucket.MaxListRequests is < 1 or > 100)
                 errors.Add($"objectStorageBuckets[{i}].maxListRequests must be between 1 and 100.");
+        }
+
+        if (Plex is { } plex)
+        {
+            if (string.IsNullOrWhiteSpace(plex.Alias)) errors.Add("plex.alias is empty.");
+            // Absolute paths only: a relative one would resolve against the SSH
+            // user's home and quietly audit the wrong place.
+            if (string.IsNullOrWhiteSpace(plex.DataDir)) errors.Add("plex.dataDir is empty.");
+            else if (!plex.DataDir.StartsWith('/')) errors.Add($"plex.dataDir '{plex.DataDir}' must be an absolute path.");
+            if (plex.BackupDir is { } backupDir && !backupDir.StartsWith('/'))
+                errors.Add($"plex.backupDir '{backupDir}' must be an absolute path (null = Plex's default).");
+            if (plex.MaxBackupAgeDays <= 0) errors.Add("plex.maxBackupAgeDays must be positive.");
         }
 
         return errors;
