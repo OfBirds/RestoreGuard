@@ -1,8 +1,8 @@
 {
-  "name": "mulberryheron-prod",
+  "name": "exampleapp-prod",
   "networks": {
     "internal": {
-      "name": "mulberryheron-prod_internal",
+      "name": "exampleapp-prod_internal",
       "ipam": {}
     }
   },
@@ -26,24 +26,24 @@
       "entrypoint": null,
       "environment": {
         "ASPNETCORE_ENVIRONMENT": "Production",
-        "MH_SEED_TENANT_EMAIL": "",
-        "MH_SEED_TENANT_ID": "",
-        "MONGO_CONNECTION_STRING": "mongodb://mulberryheron:REDACTED-PASSWORD@ferretdb:27017/",
-        "MONGO_DATABASE": "mulberryheron",
-        "OIDC_AUDIENCE": "heron",
-        "OIDC_AUTHORITY": "https://auth.example.org/realms/crimsonraven",
+        "APP_SEED_TENANT_EMAIL": "",
+        "APP_SEED_TENANT_ID": "",
+        "MONGO_CONNECTION_STRING": "mongodb://exampleapp:REDACTED-PASSWORD@ferretdb:27017/",
+        "MONGO_DATABASE": "exampleapp",
+        "OIDC_AUDIENCE": "exampleapp",
+        "OIDC_AUTHORITY": "https://auth.example.org/realms/authgate",
         "OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel-collector:4317",
         "PHOTO_FS_ROOT": "/data/photos",
         "PHOTO_S3_ACCESS_KEY": "",
-        "PHOTO_S3_BUCKET": "mulberryheron-photos",
+        "PHOTO_S3_BUCKET": "exampleapp-photos",
         "PHOTO_S3_ENDPOINT": "",
         "PHOTO_S3_SECRET": "",
         "PHOTO_S3_SECURE": "true",
         "PHOTO_STORAGE": "filesystem",
-        "PUBLIC_BASE_URL": "https://heron.example.org",
+        "PUBLIC_BASE_URL": "https://exampleapp.example.org",
         "SEQ_URL": "http://seq:80"
       },
-      "image": "ghcr.io/ofbirds/heron:prod",
+      "image": "ghcr.io/example/exampleapp:prod",
       "networks": {
         "internal": null
       },
@@ -96,7 +96,7 @@
       },
       "entrypoint": null,
       "environment": {
-        "FERRETDB_POSTGRESQL_URL": "postgres://mulberryheron:REDACTED-PASSWORD@postgres:5432/postgres"
+        "FERRETDB_POSTGRESQL_URL": "postgres://exampleapp:REDACTED-PASSWORD@postgres:5432/postgres"
       },
       "image": "ghcr.io/ferretdb/ferretdb:2",
       "networks": {
@@ -126,7 +126,7 @@
       "volumes": [
         {
           "type": "bind",
-          "source": "/home/at/actions-runner-mulberryheron/_work/MulberryHeron/MulberryHeron/deploy/otel-collector.yaml",
+          "source": "/home/ci/actions-runner-exampleapp/_work/ExampleApp/ExampleApp/deploy/otel-collector.yaml",
           "target": "/etc/otelcol/config.yaml",
           "read_only": true,
           "bind": {}
@@ -139,12 +139,12 @@
       "environment": {
         "POSTGRES_DB": "postgres",
         "POSTGRES_PASSWORD": "REDACTED-PASSWORD",
-        "POSTGRES_USER": "mulberryheron"
+        "POSTGRES_USER": "exampleapp"
       },
       "healthcheck": {
         "test": [
           "CMD-SHELL",
-          "pg_isready -U mulberryheron -d postgres"
+          "pg_isready -U exampleapp -d postgres"
         ],
         "timeout": "5s",
         "interval": "10s",
@@ -197,13 +197,13 @@
   },
   "volumes": {
     "pgdata": {
-      "name": "mulberryheron-prod_pgdata"
+      "name": "exampleapp-prod_pgdata"
     },
     "photos": {
-      "name": "mulberryheron-prod_photos"
+      "name": "exampleapp-prod_photos"
     },
     "seqdata": {
-      "name": "mulberryheron-prod_seqdata"
+      "name": "exampleapp-prod_seqdata"
     }
   }
 }

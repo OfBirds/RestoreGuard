@@ -29,22 +29,22 @@ public class ImageBackupCheckTests
     }
 
     [Fact]
-    public void GoldenFile_VzdumpArchiveCoversHaos()
+    public void GoldenFile_VzdumpArchiveCoversHomeAssist()
     {
         var inventory = RealInventory();
 
-        // The 2026-07-04 vzdump run: haos is now covered by a Tier-2 archive.
-        var haosBackup = Assert.Single(inventory.Backups, b => b.TargetService == "haos");
-        Assert.Equal(BackupTier.Vzdump, haosBackup.Tier);
-        Assert.Equal("vma.zst", haosBackup.Method);
-        Assert.Equal(3220201298, haosBackup.SizeBytes);
+        // The 2026-07-04 vzdump run: homeassist is now covered by a Tier-2 archive.
+        var homeassistBackup = Assert.Single(inventory.Backups, b => b.TargetService == "homeassist");
+        Assert.Equal(BackupTier.Vzdump, homeassistBackup.Tier);
+        Assert.Equal("vma.zst", homeassistBackup.Method);
+        Assert.Equal(3220201298, homeassistBackup.SizeBytes);
 
         var findings = Check.Evaluate(inventory).ToList();
 
-        // haos dropped out of the uncovered list; the other gaps remain.
+        // homeassist dropped out of the uncovered list; the other gaps remain.
         Assert.All(findings, f => Assert.Equal("image-backup/uncovered", f.RuleId));
         Assert.Equal(
-            ["TrueNas.Scale.One", "immich", "pbs", "programming"],
+            ["TrueNas.Scale.One", "pbs", "photos", "programming"],
             findings.Select(f => f.Service).Order(StringComparer.Ordinal).ToList());
     }
 
@@ -63,8 +63,8 @@ public class ImageBackupCheckTests
     [Fact]
     public void VzdumpArchiveCountsAsCoverageSameAsPbs()
     {
-        var guest = new Service("haos", "pve", ServiceKind.Vm, "running", null, [], null);
-        var archive = new BackupArtifact(BackupTier.Vzdump, "haos", "nas_backup:backup/vzdump-qemu-9000.vma.zst",
+        var guest = new Service("homeassist", "pve", ServiceKind.Vm, "running", null, [], null);
+        var archive = new BackupArtifact(BackupTier.Vzdump, "homeassist", "nas_backup:backup/vzdump-qemu-9000.vma.zst",
             Now.AddHours(-2), 1000, "vma.zst", false);
 
         Assert.Empty(Check.Evaluate(new LabInventory(Now, [guest], [archive], [])));

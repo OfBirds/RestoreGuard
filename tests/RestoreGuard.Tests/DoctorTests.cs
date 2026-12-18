@@ -13,7 +13,7 @@ public class DoctorTests
     private static RestoreGuardConfig FullConfig() => new(
         DockerHosts: [new DockerHostConfig("lab98"), new DockerHostConfig("lab55", "/usr/bin/docker")],
         LogicalDbBackups: [new LogicalDbBackupConfig("lab55", "/var/backups/db-prod", ["lab55"])],
-        PveNodes: [new PveNodeConfig("lab99", "pve", ["pbs-nvme", "nas_backup"]), new PveNodeConfig("lab142", "host1")],
+        PveNodes: [new PveNodeConfig("lab99", "pve", ["pbs-nvme", "nas_backup"]), new PveNodeConfig("lab142", "pve1")],
         PbsMaxSnapshotAgeHours: 26,
         TrueNas: new TrueNasCliConfig("truenas", []),
         PbsOffsite: new PbsOffsiteCliConfig("lab99", "/var/log/pbs-onedrive-sync.log", "onedrive:", "pbs-nvme"),

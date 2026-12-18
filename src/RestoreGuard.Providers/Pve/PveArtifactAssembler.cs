@@ -4,8 +4,8 @@ namespace RestoreGuard.Providers.Pve;
 
 /// <summary>
 /// Joins PBS snapshots to guests. The lab runs two independent PVE nodes sharing one
-/// PBS datastore, so vmid alone is AMBIGUOUS (vmid 100 = ubi LXC on pve, haos VM on
-/// host1). Match on (vmid, guest kind), then disambiguate remaining ties via the
+/// PBS datastore, so vmid alone is AMBIGUOUS (vmid 100 = ubi LXC on pve, homeassist VM on
+/// pve1). Match on (vmid, guest kind), then disambiguate remaining ties via the
 /// snapshot's notes (vzdump writes the guest name there). Unmatched snapshots keep a
 /// synthetic "vmid N" target so the orphan check can surface them.
 /// </summary>

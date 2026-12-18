@@ -90,10 +90,10 @@ public class CheckEngineTests
     public void SuppressionWhoseTargetVanishedFailsLoud()
     {
         // The Zitadel->Keycloak rot: the suppressed container no longer exists.
-        var suppression = new Suppression("lab55", "crimson-raven-zitadel-postgres",
+        var suppression = new Suppression("lab55", "authgate-zitadel-postgres",
             "db-backup/unmatched", "was staging zitadel", new DateOnly(2026, 6, 29));
 
-        var report = new CheckEngine([]).Run(InventoryWith("crimsonraven-kc-prod-postgres-1"), [suppression], Now);
+        var report = new CheckEngine([]).Run(InventoryWith("authgate-kc-prod-postgres-1"), [suppression], Now);
 
         var finding = Assert.Single(report.Findings);
         Assert.Equal(("suppression/unknown-target", Severity.Yellow), (finding.RuleId, finding.Severity));

@@ -32,14 +32,14 @@ public class DbBackupCoverageCheckTests
 
         var findings = new DbBackupCoverageCheck(Options).Evaluate(inventory).ToList();
 
-        // The one real problem in the capture: mulberryheron-prod runs DocumentDB but
+        // The one real problem in the capture: exampleapp-prod runs DocumentDB but
         // gets pg_dumpall'd — predicted as a latent risk in docs/backup-topology.md,
         // live in prod since ~2026-07-03.
         var finding = Assert.Single(findings);
         Assert.Equal("db-backup/method-mismatch", finding.RuleId);
         Assert.Equal(Severity.Red, finding.Severity);
-        Assert.Equal("mulberryheron-prod-postgres-1", finding.Service);
-        // crimsonraven-kc-prod (fresh valid dump) is clean; fuel-postgres is exited (skipped).
+        Assert.Equal("exampleapp-prod-postgres-1", finding.Service);
+        // authgate-kc-prod (fresh valid dump) is clean; appfour-postgres is exited (skipped).
     }
 
     [Fact]

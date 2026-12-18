@@ -23,14 +23,14 @@ public class PveParserTests
     }
 
     [Fact]
-    public void ParsesLab142GuestsIncludingNewImmich()
+    public void ParsesLab142GuestsIncludingNewPhotos()
     {
         var guests = PveResourcesParser.Parse(Fixtures.Read("pve-resources-lab142.json"));
 
-        // immich (210) appeared after the docs were written — exactly the kind of
+        // photos (210) appeared after the docs were written — exactly the kind of
         // new-guest-never-added-to-backups drift the check must catch.
-        var immich = Assert.Single(guests, g => g.Name == "immich");
-        Assert.Equal((210, ServiceKind.Lxc, "running"), (immich.Vmid, immich.Kind, immich.Status));
+        var photos = Assert.Single(guests, g => g.Name == "photos");
+        Assert.Equal((210, ServiceKind.Lxc, "running"), (photos.Vmid, photos.Kind, photos.Status));
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public class PveParserTests
     [Fact]
     public void ParsesStorageAndSharedFlag()
     {
-        var storages = PveStorageParser.Parse(Fixtures.Read("pve-storage-lab142.json"), "host1");
+        var storages = PveStorageParser.Parse(Fixtures.Read("pve-storage-lab142.json"), "pve1");
 
         var pbs = Assert.Single(storages, s => s.Target.Name == "pbs-nvme");
         Assert.True(pbs.Shared);
@@ -66,7 +66,7 @@ public class PveParserTests
     public void MergeStoragesDedupsSharedOnly()
     {
         var s99 = PveStorageParser.Parse(Fixtures.Read("pve-storage-lab99.json"), "pve");
-        var s142 = PveStorageParser.Parse(Fixtures.Read("pve-storage-lab142.json"), "host1");
+        var s142 = PveStorageParser.Parse(Fixtures.Read("pve-storage-lab142.json"), "pve1");
 
         var merged = PveProvider.MergeStorages([.. s99, .. s142]);
 

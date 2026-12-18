@@ -16,7 +16,7 @@ public class ConfigDriftTests
     [Fact]
     public void GoldenFile_HashOutputParses()
     {
-        var hashes = ComposeConfigParser.ParseHashes(Fixtures.Read("compose-hashes-mulberryheron.txt"));
+        var hashes = ComposeConfigParser.ParseHashes(Fixtures.Read("compose-hashes-exampleapp.txt"));
 
         Assert.Equal(7, hashes.Count);
         Assert.Equal("5a456756a7e8896c53cb1f388cd0c7175d07801baea59638a2f5557ade3de86b", hashes["postgres"]);
@@ -26,13 +26,13 @@ public class ConfigDriftTests
     public void GoldenFile_AssemblerJoinsLabelHashWithCurrentHash()
     {
         var containers = DockerInspectParser.Parse(Fixtures.Read("docker-inspect-lab55.json"));
-        var project = ComposeConfigParser.Parse(Fixtures.Read("compose-config-mulberryheron-prod.json"))
-            with { ServiceHashes = ComposeConfigParser.ParseHashes(Fixtures.Read("compose-hashes-mulberryheron.txt")) };
+        var project = ComposeConfigParser.Parse(Fixtures.Read("compose-config-exampleapp-prod.json"))
+            with { ServiceHashes = ComposeConfigParser.ParseHashes(Fixtures.Read("compose-hashes-exampleapp.txt")) };
 
         var services = ServiceAssembler.Build("lab55", containers,
-            new Dictionary<string, ComposeProjectConfig?> { ["mulberryheron-prod"] = project });
+            new Dictionary<string, ComposeProjectConfig?> { ["exampleapp-prod"] = project });
 
-        var pg = Assert.Single(services, s => s.Name == "mulberryheron-prod-postgres-1");
+        var pg = Assert.Single(services, s => s.Name == "exampleapp-prod-postgres-1");
         Assert.NotNull(pg.ConfigHashLive);
         // postgres wasn't redeployed between captures: label == file hash → no drift.
         Assert.Equal(pg.ConfigHashLive, pg.ConfigHashDeclared);
@@ -41,7 +41,7 @@ public class ConfigDriftTests
         // happened before the hash capture — a genuine stale-config pair: the file
         // no longer matches what this container was created from.
         var finding = Assert.Single(new ConfigDriftCheck().Evaluate(new LabInventory(Now, services, [], [])));
-        Assert.Equal(("config-drift/stale-config", "mulberryheron-prod-app-1"), (finding.RuleId, finding.Service));
+        Assert.Equal(("config-drift/stale-config", "exampleapp-prod-app-1"), (finding.RuleId, finding.Service));
     }
 
     [Fact]

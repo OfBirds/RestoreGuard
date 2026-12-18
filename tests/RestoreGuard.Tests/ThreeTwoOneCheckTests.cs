@@ -13,9 +13,9 @@ public class ThreeTwoOneCheckTests
     private static readonly IReadOnlyList<StorageLocality> Storages =
     [
         new("pbs-main", "pve", Shared: true),
-        new("pbs-main", "host1", Shared: true),
+        new("pbs-main", "pve1", Shared: true),
         new("local-dumps", "pve", Shared: false),
-        new("local-dumps", "host1", Shared: false),
+        new("local-dumps", "pve1", Shared: false),
     ];
 
     private static Service Guest(string name, string node) =>
@@ -57,12 +57,12 @@ public class ThreeTwoOneCheckTests
     [Fact]
     public void SameStorageNameOnAnotherNode_IsOffBox_NoFinding()
     {
-        // The guest lives on pve; its dumps land on host1's "local-dumps" (same
+        // The guest lives on pve; its dumps land on pve1's "local-dumps" (same
         // name, different disk — e.g. after a migration). Single-copy, yes — but
         // NOT same-box, so this rule stays quiet.
         var findings = Evaluate(
             [Guest("ubi", "pve")],
-            [Image("ubi", "local-dumps:backup/vzdump-lxc-100-2026_07_06.tar.zst", storedOn: "host1")]);
+            [Image("ubi", "local-dumps:backup/vzdump-lxc-100-2026_07_06.tar.zst", storedOn: "pve1")]);
 
         Assert.Empty(findings);
     }
