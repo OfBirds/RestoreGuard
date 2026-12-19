@@ -45,6 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (Was misfiled under 0.1.13; it has not shipped in any release yet.)
 - `doctor` no longer stops at "Nothing configured" when only report destinations
   are configured: it now verifies them, since `audit` delivers to them.
+- The console summary's clean-service count no longer undercounts or goes
+  negative (`-1 services clean`). It subtracted every finding target from the
+  service count, but file-backup sets, PBS datastores, SQLite directories,
+  storage and off-site jobs are not inventory services. It now counts the
+  inventory services that no finding names, by name or compose project. The
+  "across N services" figure is unchanged; the JSON report never carried this
+  count.
 
 ## [0.1.15] - 2026-07-22
 
