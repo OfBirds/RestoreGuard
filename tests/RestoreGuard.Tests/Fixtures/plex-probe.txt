@@ -1,0 +1,14 @@
+process running
+db 1797617414 51050496
+file 1796789045 64131072 com.plexapp.plugins.library.blobs.db-2026-12-09
+file 1797048246 63415296 com.plexapp.plugins.library.blobs.db-2026-12-12
+file 1797307447 63453184 com.plexapp.plugins.library.blobs.db-2026-12-15
+file 1797566649 66068480 com.plexapp.plugins.library.blobs.db-2026-12-18
+file 1797566891 524288 com.plexapp.plugins.library.blobs.db-shm
+file 1797566891 67868512 com.plexapp.plugins.library.blobs.db-wal
+file 1796789044 44616704 com.plexapp.plugins.library.db-2026-12-09
+file 1797048245 45324288 com.plexapp.plugins.library.db-2026-12-12
+file 1797307446 46459904 com.plexapp.plugins.library.db-2026-12-15
+file 1797566647 50604032 com.plexapp.plugins.library.db-2026-12-18
+file 1797617531 393216 com.plexapp.plugins.library.db-shm
+file 1797617531 50609000 com.plexapp.plugins.library.db-wal

@@ -355,6 +355,39 @@ Two more things ride on the same probe:
 
 *Host needs:* root on the PVE host that runs the PBS container.
 
+== `plex` — Plex database backups *(hand-edited)*
+
+[source,json]
+----
+"plex": {
+  "alias": "myplexhost",
+  "dataDir": "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server",
+  "backupDir": null,
+  "maxBackupAgeDays": 3.5,
+  "requireRunning": true
+}
+----
+
+Proves that Plex's own scheduled database backup still runs. Turn it on in Plex
+under *Settings → Scheduled Tasks → Backup database every three days*. Only
+`alias` is required; the other values shown are the defaults.
+
+[cols="1,3"]
+|===
+| `dataDir` | Plex's data directory on the host. The default is the Linux package's path. For Docker, use the host path behind the container's `/config/Library/Application Support/Plex Media Server`.
+| `backupDir` | Where Plex writes its backups. `null` means Plex's default, `<dataDir>/Plug-in Support/Databases`.
+| `maxBackupAgeDays` | Age limit for the newest backup. Plex backs up every three days, inside its maintenance window, so 3.5 leaves a margin.
+| `requireRunning` | A stopped server is a YELLOW `plex/not-running`. Set it to `false` for a server you stop on purpose.
+|===
+
+Each audit makes one SSH round trip. The probe reads process names from `/proc`
+and `stat`s the library database and each backup file. It never opens a
+database or copies a file. Point `alias` at the machine or container that
+holds `dataDir`.
+
+*Host needs:* permission to list the `Databases` folder (root works), and a
+POSIX shell with `grep` and `stat`.
+
 == `smartHosts` — physical disk health
 
 [source,json]

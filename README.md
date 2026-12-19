@@ -67,6 +67,10 @@ infrastructure *actually is*, and prints a RED/YELLOW/GREEN report per service:
   freshness with a bounded listing (no object bodies, no probe writes).
 - **Kubernetes / K3s** — Velero coverage and freshness, PVC protection,
   deployment availability, and node readiness.
+- **Plex database backups** — Plex's own scheduled database backup still
+  produces fresh, non-empty copies, the library database is where the config
+  says, and the server is up. A VM image of a live SQLite database is only
+  crash-consistent.
 - **Disk health** — SMART status on the hypervisors.
 - **Suppression hygiene** — accepted-risk entries are first-class and fail loud:
   expired or dead suppressions become findings themselves, never silent.
@@ -113,6 +117,7 @@ have. You need:
 | `pbsOffsite` *(legacy — prefer `offsiteJobs`)* | `tail` the sync log, `rclone about` | read the log; the host's rclone remote must authenticate |
 | `pbsMaintenance` | `pct exec <CT> -- proxmox-backup-manager` (GC, verify + sync jobs, datastore list); `ls` of `host/<id>` snapshot dirs for `hostBackups` | root on the PVE host that runs the PBS container |
 | `kubernetesClusters` | read-only `kubectl get` for cluster, workload, Velero, PodVolumeBackup, and CSI snapshot resources | SSH access to the configured `kubectl` prefix; for an LXC prefix, root on the PVE host for `pct exec` |
+| `plex` | one shell probe: process name from `/proc/*/comm`, plus `stat` of the library DB and of Plex's native backups | read access to the Plex data dir |
 | `smartHosts` | `smartctl -H` | root (raw device access); smartmontools installed |
 
 Targets are assumed Linux-ish with standard tools (GNU `find`, `awk`, `tail`).

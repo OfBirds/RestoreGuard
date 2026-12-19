@@ -259,6 +259,20 @@
     }
   ],
 
+  // Plex Media Server's OWN database backup (Settings > Scheduled Tasks > "Backup
+  // database every three days"). A VM image of a live SQLite DB is only
+  // crash-consistent. The newest native backup must exist, be fresh and be non-empty,
+  // and the library DB must exist. One read-only probe (/proc + stat, nothing opened).
+  // Only alias is required. backupDir null = Plex's default
+  // "<dataDir>/Plug-in Support/Databases". requireRunning: a stopped server is YELLOW.
+  "plex": {
+    "alias": "myplexhost",
+    "dataDir": "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server",
+    "backupDir": null,
+    "maxBackupAgeDays": 3.5,
+    "requireRunning": true
+  },
+
   // Where each audit DELIVERS its JSON report (the same document --json prints).
   // The destinations live in their OWN self-contained file so a SECOND tool — e.g.
   // HCC — can read the SAME file, connect to the same folder/bucket/DB, and pull the
