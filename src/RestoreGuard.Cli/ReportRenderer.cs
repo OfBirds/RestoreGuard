@@ -22,9 +22,7 @@ public static class ReportRenderer
             Console.WriteLine();
         }
 
-        var servicesWithFindings = report.Findings.Select(f => (f.Host, f.Service)).Distinct().Count();
-        var green = inventory.Services.Count - servicesWithFindings;
-        Console.WriteLine($"Summary: {Count(report, Severity.Red)} RED, {Count(report, Severity.Yellow)} YELLOW findings across {servicesWithFindings} services; {green} services clean.");
+        Console.WriteLine(Summary(report, inventory));
 
         if (report.SuppressedFindings.Count > 0)
         {
@@ -45,6 +43,28 @@ public static class ReportRenderer
         Console.WriteLine();
         WriteSeverity(report.Overall);
         Console.WriteLine($" Overall: {report.Overall}");
+    }
+
+    /// <summary>
+    /// "Clean" = inventory services no active finding names. A finding names a service by
+    /// (host, name) or by (host, compose project), case-insensitively: the references
+    /// CheckEngine accepts as suppression targets. Findings on targets outside the inventory
+    /// (file-backup sets, PBS datastores, SQLite dirs, storage) count in "across N services"
+    /// but cannot make a service unclean, so the count never goes negative.
+    /// </summary>
+    internal static string Summary(Report report, LabInventory inventory)
+    {
+        var servicesWithFindings = report.Findings.Select(f => (f.Host, f.Service)).Distinct().Count();
+        var named = report.Findings
+            .Select(f => (f.Host.ToLowerInvariant(), f.Service.ToLowerInvariant()))
+            .ToHashSet();
+        // Known limit: matching is by name. Services sharing a name (a K8s workload and its
+        // same-named PVC, a container named like its compose project) all go unclean when one
+        // is named, so it errs toward "not clean". Revisit if Finding ever carries a target kind.
+        bool Named(string host, string? service) =>
+            service is not null && named.Contains((host.ToLowerInvariant(), service.ToLowerInvariant()));
+        var clean = inventory.Services.Count(s => !Named(s.Host, s.Name) && !Named(s.Host, s.ComposeProject));
+        return $"Summary: {Count(report, Severity.Red)} RED, {Count(report, Severity.Yellow)} YELLOW findings across {servicesWithFindings} services; {clean} services clean.";
     }
 
     private static int Count(Report report, Severity severity) =>
