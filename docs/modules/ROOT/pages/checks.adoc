@@ -60,7 +60,8 @@ The classic silent killer: your backup job archives the path the compose file
 
 Any scheduled rclone (or rclone-style) sync script that logs its runs with
 `=== <yyyy-MM-dd HH:mm> ... sync start ===` and `=== sync finished rc=N ===`
-markers. With `rcloneRemote` set, the remote's occupancy also feeds the storage
+markers. Space-separated fields before the closing `===` are ignored, so a script
+may log `=== sync finished rc=0 candidate=… chunks=… ===`. With `rcloneRemote` set, the remote's occupancy also feeds the storage
 capacity check (`rclone about` — not every backend supports it).
 
 [cols="2,1,4"]

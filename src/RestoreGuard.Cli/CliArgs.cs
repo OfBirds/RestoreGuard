@@ -20,6 +20,8 @@ public static class CliArgs
                     break;
                 case "help" or "--help" or "-h":
                     return new ParsedArgs("help", configPath, json);
+                case "version" or "--version":
+                    return new ParsedArgs("version", configPath, json);
                 case "-c" or "--config" when i + 1 < args.Length:
                     configPath = args[++i];
                     break;

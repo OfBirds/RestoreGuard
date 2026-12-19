@@ -23,6 +23,25 @@ public class CliArgsTests
         Assert.Null(parsed.Error);
     }
 
+    [Theory]
+    [InlineData("--version")]
+    [InlineData("version")]
+    public void VersionParsesBeforeAnyConfig(string flag)
+    {
+        var parsed = CliArgs.Parse(["-c", "missing.json", flag]);
+        Assert.Equal("version", parsed.Command);
+        Assert.Null(parsed.Error);
+    }
+
+    [Theory]
+    [InlineData("0.1.16+5560fe8abcdef0123456789", "RestoreGuard 0.1.16 (5560fe8)")]
+    [InlineData("0.1.16-rc.1+abc", "RestoreGuard 0.1.16-rc.1 (abc)")]
+    [InlineData("0.1.16", "RestoreGuard 0.1.16")]
+    [InlineData("0.1.16+", "RestoreGuard 0.1.16")]
+    [InlineData(null, "RestoreGuard unknown")]
+    public void VersionLineShowsVersionAndShortCommit(string? informational, string expected) =>
+        Assert.Equal(expected, Program.FormatVersion(informational));
+
     [Fact]
     public void FlagsWithoutVerbMeanAudit()
     {

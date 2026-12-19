@@ -128,7 +128,9 @@ public sealed class KubernetesProvider(ISshProvider ssh, Action<string>? progres
                     podVolumeBackups.AddRange(Parse("Velero pod-volume backups", () => KubectlParser.ParsePodVolumeBackups(pvb.Json!, config.VeleroNamespace))
                         .Select(pvbBackup => pvbBackup with
                         {
-                            PersistentVolumeClaim = podClaims.FirstOrDefault(reference =>
+                            // The live pod is only a fallback for Velero versions without the
+                            // pvc-name annotation: any rollout since the backup breaks it.
+                            PersistentVolumeClaim = pvbBackup.PersistentVolumeClaim ?? podClaims.FirstOrDefault(reference =>
                                 reference.Namespace == pvbBackup.PodNamespace
                                 && reference.PodName == pvbBackup.PodName
                                 && reference.Volume == pvbBackup.Volume)?.ClaimName,

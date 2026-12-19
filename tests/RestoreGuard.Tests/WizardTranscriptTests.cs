@@ -74,12 +74,14 @@ public class WizardTranscriptTests
                 "y", "nas", "/backups/appdata", "",          // sqlite scan: clean folder, name default
                 "",                                          // sqlite: done
                 "hypervisor", "",                            // smart + done
-                "y", "pve", "pct exec 601 -- k3s kubectl",  // Kubernetes + readyz probe
+                "y", "pve", "pct exec 601 -- /usr/local/bin/k3s kubectl",  // Kubernetes + readyz probe
                 "y", "", "y", "",                         // Velero default namespace, workloads, freshness
                 "",                                          // Kubernetes: done
                 "y", "offsite", "https://s3.example.com", "valid-bucket", "s3-access", "s3-secret",
                 "y", "y", "30", "y", "26",               // S3: lock, retention, newest object
+                "",                                          // S3: default region
                 "",                                          // S3: done
+                "y", "nas", "", "",                          // Plex: default data dir (DB found), default age
             ]),
 
         ["02-wrong-answers-rejected"] = new(
@@ -134,7 +136,11 @@ public class WizardTranscriptTests
                 "y", "",                                    // workload checks + Kubernetes done
                 "y", "offsite", "https://s3.example.com/invalid", "https://s3.example.com",
                 "valid-bucket", "s3-access", "s3-secret", "y", "n", "y", "", // S3: endpoint rejected, then valid
+                "",                                          // S3: default region
                 "",                                          // S3: done
+                "y", "nas", "/srv/plex", "n",                // Plex: no library DB there -> don't keep
+                "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server", // retry: found
+                "soon", "",                                  // age garbage -> re-asked -> Enter = default
             ]),
 
         ["03-everything-skipped"] = new(
@@ -155,6 +161,7 @@ public class WizardTranscriptTests
                 "",                                          // smart: skip
                 "n",                                         // Kubernetes: no
                 "n",                                         // S3: no
+                "n",                                         // Plex: no
             ]),
     };
 
@@ -206,7 +213,9 @@ public class WizardTranscriptTests
             sb.AppendLine("canary /etc/fstab restores, any other path restores 0 bytes; PVE has node");
             sb.AppendLine("'pve' with storage 'pbs-store'; dataset tank/private exists; smartctl: ok on");
             sb.AppendLine("pve/hypervisor, no disks on nas, not installed on truenas. Kubernetes readyz");
-            sb.AppendLine("works through kubectl or the documented K3s LXC prefix; Velero is in namespace velero.");
+            sb.AppendLine("works through kubectl or the documented K3s LXC prefix (a bare `k3s` inside");
+            sb.AppendLine("pct exec fails, as on a real Proxmox host); Velero is in namespace velero.");
+            sb.AppendLine("Plex's library database is under the default data dir on nas.");
             sb.AppendLine();
             sb.AppendLine("---------------------------------- dialogue ----------------------------------");
             sb.AppendLine(Sanitize(dialogue.ToString(), dir.FullName).TrimEnd('\n'));

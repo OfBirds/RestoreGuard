@@ -13,7 +13,9 @@ repo is /mnt/restic-repo, borg is /backups/borg with /root/.borg-pass; the
 canary /etc/fstab restores, any other path restores 0 bytes; PVE has node
 'pve' with storage 'pbs-store'; dataset tank/private exists; smartctl: ok on
 pve/hypervisor, no disks on nas, not installed on truenas. Kubernetes readyz
-works through kubectl or the documented K3s LXC prefix; Velero is in namespace velero.
+works through kubectl or the documented K3s LXC prefix (a bare `k3s` inside
+pct exec fails, as on a real Proxmox host); Velero is in namespace velero.
+Plex's library database is under the default data dir on nas.
 
 ---------------------------------- dialogue ----------------------------------
 
@@ -67,6 +69,9 @@ Do you run a Kubernetes or K3s cluster that RestoreGuard should audit? [y/N]: «
 
 --- S3-compatible object storage (versioning, Object Lock, newest object) ---
 Do you back up to an S3-compatible bucket (MinIO, Garage, R2, AWS)? [y/N]: «n»
+
+--- Plex Media Server (its own scheduled database backups) ---
+Do you run Plex Media Server? [y/N]: «n»
 
 Nothing was configured, so there is nothing to audit yet.
 Re-run `restoreguard` to try again, or copy restoreguard.sample.json and edit it by hand.

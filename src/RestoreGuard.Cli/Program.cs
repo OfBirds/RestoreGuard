@@ -1,3 +1,4 @@
+using System.Reflection;
 using RestoreGuard.Cli;
 using RestoreGuard.Providers;
 
@@ -32,6 +33,13 @@ if (parsed.Command == "help")
     return 0;
 }
 
+if (parsed.Command == "version")
+{
+    Console.WriteLine(Program.FormatVersion(typeof(Program).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion));
+    return 0;
+}
+
 if (parsed.Command == "interactive")
     return await InteractiveMode.RunAsync(parsed.ConfigPath, ssh);
 
@@ -57,6 +65,18 @@ return parsed.Command switch
 
 public partial class Program
 {
+    /// <summary>"RestoreGuard 0.1.16 (5560fe8)": the version, plus the short commit the
+    /// SDK appends as "+sha" when the build saw git metadata.</summary>
+    internal static string FormatVersion(string? informationalVersion)
+    {
+        var info = string.IsNullOrWhiteSpace(informationalVersion) ? "unknown" : informationalVersion;
+        var plus = info.IndexOf('+');
+        if (plus < 0 || plus == info.Length - 1)
+            return $"RestoreGuard {info.TrimEnd('+')}";
+        var commit = info[(plus + 1)..];
+        return $"RestoreGuard {info[..plus]} ({commit[..Math.Min(7, commit.Length)]})";
+    }
+
     public static void PrintUsage()
     {
         Console.WriteLine("""
@@ -71,6 +91,7 @@ public partial class Program
               restoreguard init [options]     redo the guided setup (existing config
                                               is backed up to <name>.bak)
               restoreguard help               show this help
+              restoreguard --version          print the version (and build commit)
 
             Options:
               -c, --config <path>   config file (default: ./restoreguard.json — see

@@ -72,7 +72,9 @@ public static class KubectlParser
                 String(pod, "namespace") ?? (metadata.TryGetProperty("namespace", out var ns) ? ns.GetString() ?? fallbackNamespace : fallbackNamespace),
                 String(pod, "name") ?? "",
                 String(spec, "volume") ?? "",
-                String(status, "phase"));
+                String(status, "phase"),
+                // Velero records the claim itself; the backed-up pod is often gone by now.
+                Annotation(metadata, "velero.io/pvc-name"));
         }).ToList();
     }
 
@@ -114,5 +116,7 @@ public static class KubectlParser
     private static string? String(JsonElement root, string property) => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(property, out var value) ? value.GetString() : null;
     private static string? Label(JsonElement metadata, string label) => metadata.TryGetProperty("labels", out var labels)
         && labels.ValueKind == JsonValueKind.Object && labels.TryGetProperty(label, out var value) ? value.GetString() : null;
+    private static string? Annotation(JsonElement metadata, string key) => metadata.TryGetProperty("annotations", out var annotations)
+        && annotations.ValueKind == JsonValueKind.Object && annotations.TryGetProperty(key, out var value) ? value.GetString() : null;
     private static DateTimeOffset? ReadDate(JsonElement root, string property) => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(property, out var value) && DateTimeOffset.TryParse(value.GetString(), out var date) ? date : null;
 }

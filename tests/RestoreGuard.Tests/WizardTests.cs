@@ -1,4 +1,5 @@
 using RestoreGuard.Cli;
+using RestoreGuard.Providers.Plex;
 using RestoreGuard.Providers.S3;
 
 namespace RestoreGuard.Tests;
@@ -78,7 +79,7 @@ public class WizardTests : IDisposable
     {
         var (ok, output) = await RunWizardAsync(
             "", "n", "n", "n", "n", "n", "", "n", "", // skip existing sections through SMART
-            "y", "pve", "pct exec 601 -- k3s kubectl",             // Kubernetes + destination + readyz probe
+            "y", "pve", "pct exec 601 -- /usr/local/bin/k3s kubectl",             // Kubernetes + destination + readyz probe
             "y", "", "y", "48",                                  // Velero default namespace, workloads, freshness
             "");                                                      // Kubernetes: done
 
@@ -88,7 +89,7 @@ public class WizardTests : IDisposable
         Assert.Contains("Configured: 1 Kubernetes cluster(s)", output);
 
         var cluster = Assert.Single(RestoreGuardConfig.Load(ConfigPath).KubernetesClusters!);
-        Assert.Equal(("pve", "pve", "pct exec 601 -- k3s kubectl", "velero", 48d, true),
+        Assert.Equal(("pve", "pve", "pct exec 601 -- /usr/local/bin/k3s kubectl", "velero", 48d, true),
             (cluster.Name, cluster.Alias, cluster.Kubectl, cluster.VeleroNamespace, cluster.MaxBackupAgeHours, cluster.CheckWorkloads));
     }
 
@@ -110,6 +111,53 @@ public class WizardTests : IDisposable
         Assert.Equal("kubectl", cluster.Kubectl);
         Assert.True(cluster.VeleroNamespace is null, output);
         Assert.True(cluster.CheckWorkloads);
+    }
+
+    [Fact]
+    public async Task Wizard_KubernetesProbeFailure_ShowsTheCause()
+    {
+        // pct exec has a minimal PATH: a bare k3s fails on real Proxmox, and the wizard
+        // must say why instead of a generic "could not reach".
+        var (ok, output) = await RunWizardAsync(
+            "", "n", "n", "n", "n", "n", "", "n", "", // skip existing sections through SMART
+            "y", "pve", "pct exec 601 -- k3s kubectl", "n", "", // bare k3s, don't keep, Enter skips cluster
+            "");                                                // Kubernetes: done
+
+        Assert.False(ok);
+        Assert.Contains("Failed to exec \"k3s\"", output);
+        Assert.Contains("Skipping this cluster", output);
+    }
+
+    // ---------- Plex through the wizard ----------
+
+    [Fact]
+    public async Task Wizard_Plex_IsLiveProbedAndWrittenToConfig()
+    {
+        var (ok, output) = await RunWizardAsync(
+            "", "n", "n", "n", "n", "n", "", "n", "", "n", "n", // skip everything through S3
+            "y", "nas", "", "5");                                // Plex: default data dir, 5 days
+
+        Assert.True(ok, output);
+        Assert.Contains("library database found", output);
+        Assert.Contains("Configured: Plex database backups", output);
+        var plex = RestoreGuardConfig.Load(ConfigPath).Plex!;
+        Assert.Equal(("nas", PlexConfig.DefaultDataDir, 5d, null, true),
+            (plex.Alias, plex.DataDir, plex.MaxBackupAgeDays, plex.BackupDir, plex.RequireRunning));
+    }
+
+    [Fact]
+    public async Task Wizard_PlexBadDataDir_IsRejectedThenSkipped()
+    {
+        var (ok, output) = await RunWizardAsync(
+            "", "n", "n", "n", "n", "n", "", "n", "", "n", "n", // skip everything through S3
+            "y", "nas", "plex/data", "n",                       // relative: rejected before any SSH
+            "/srv/plex", "n", "");                              // no DB there, don't keep, Enter skips
+
+        Assert.False(ok);
+        Assert.Contains("must be an absolute path", output);
+        Assert.Contains("no readable library database at '/srv/plex/Plug-in Support/Databases/com.plexapp.plugins.library.db'", output);
+        Assert.Contains("Skipping Plex", output);
+        Assert.False(File.Exists(ConfigPath));
     }
 
     [Fact]

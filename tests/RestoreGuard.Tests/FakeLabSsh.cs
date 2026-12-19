@@ -98,10 +98,15 @@ internal sealed class FakeLabSsh : ISshProvider
 
         // Kubernetes wizard probes use the same read-only readiness and Velero
         // command shapes that Doctor/audit depend on.
+        // pct exec runs with a minimal PATH, so a bare "k3s" fails there exactly like
+        // this on a real Proxmox host; K3s lives in /usr/local/bin.
         if (command.Contains("get --raw=/readyz"))
             return command.StartsWith("kubectl ", StringComparison.Ordinal)
-                || command.StartsWith("pct exec 601 -- k3s kubectl ", StringComparison.Ordinal)
-                ? Ok("") : Fail("command not found");
+                || command.StartsWith("pct exec 601 -- /usr/local/bin/k3s kubectl ", StringComparison.Ordinal)
+                ? Ok("")
+                : command.StartsWith("pct exec 601 -- k3s ", StringComparison.Ordinal)
+                    ? Fail("lxc-attach: 601: ../src/lxc/attach.c: lxc_attach_run_command: 1845 No such file or directory - Failed to exec \"k3s\"")
+                    : Fail("command not found");
         if (command.Contains("get backups.velero.io"))
             return command.Contains("-n 'velero'")
                 ? Ok("{\"items\":[]}")
@@ -124,6 +129,13 @@ internal sealed class FakeLabSsh : ISshProvider
 
         if (command.Contains("pool.dataset.query"))
             return Ok(command.Contains("tank/private") ? """[{"id": "tank/private"}]""" : "[]");
+
+        // Plex: the library database sits under the package's default data dir; any
+        // other path fails like `test -r` does (exit 1, no output).
+        if (command.StartsWith("test -r ", StringComparison.Ordinal) && command.Contains("com.plexapp.plugins.library.db"))
+            return command.Contains("'/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/")
+                ? Ok("")
+                : Task.FromResult(new SshResult(1, "", ""));
 
         return Ok("");
     }

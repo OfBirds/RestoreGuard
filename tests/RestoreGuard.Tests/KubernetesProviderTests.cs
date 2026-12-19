@@ -107,6 +107,35 @@ public class KubernetesProviderTests
     }
 
     [Fact]
+    public async Task PodVolumeBackupKeepsItsClaimAfterThePodIsReplaced()
+    {
+        // Seen on a real cluster: after a rollout the backed-up pod is gone, so the live-pod
+        // lookup alone turned PVCs that Velero did back up RED. Velero annotates the claim.
+        const string pvbs = """
+            { "items": [{
+                "metadata": { "name": "pvb-1", "namespace": "velero",
+                              "labels": { "velero.io/backup-name": "nightly-20260825" },
+                              "annotations": { "velero.io/pvc-name": "cache" } },
+                "spec": { "pod": { "namespace": "apps", "name": "web-5747899f45-gone" }, "volume": "graph-cache" },
+                "status": { "phase": "Completed" } }] }
+            """;
+        var ssh = new ScriptedSsh(command => command switch
+        {
+            var value when value.Contains("get pvc -A") => new SshResult(0, Fixtures.Read("k8s-pvcs.json"), ""),
+            var value when value.Contains("podvolumebackups.velero.io") => new SshResult(0, pvbs, ""),
+            var value when value.Contains("get pods -A") => new SshResult(0, Fixtures.Read("k8s-pods.json"), ""),
+            var value when value.Contains("volumesnapshots.snapshot.storage.k8s.io") => new SshResult(0, """{ "items": [] }""", ""),
+            var value when value.Contains("backups.velero.io") => new SshResult(0, Fixtures.Read("k8s-velero.json"), ""),
+            var value when value.Contains("schedules.velero.io") => new SshResult(0, Fixtures.Read("k8s-schedules.json"), ""),
+            _ => throw new InvalidOperationException($"Unexpected command: {command}"),
+        });
+
+        var result = await new KubernetesProvider(ssh).GetAsync(new("cluster-a", "target", CheckWorkloads: false));
+
+        Assert.Equal("cache", Assert.Single(result.State.PodVolumeBackups).PersistentVolumeClaim);
+    }
+
+    [Fact]
     public async Task MissingOptionalCsiSnapshotResourceDoesNotHideCompletedPodVolumeBackup()
     {
         var ssh = new ScriptedSsh(command => command switch

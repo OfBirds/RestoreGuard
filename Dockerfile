@@ -12,11 +12,13 @@
 
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG TARGETARCH
+# The release passes the tag (v0.1.16); `restoreguard --version` reports it.
+ARG VERSION=0.0.0-dev
 WORKDIR /src
 COPY . .
 RUN rid=$([ "$TARGETARCH" = "arm64" ] && echo linux-arm64 || echo linux-x64) \
     && dotnet publish src/RestoreGuard.Cli -c Release -r "$rid" --self-contained \
-       -p:PublishSingleFile=true -o /out
+       -p:PublishSingleFile=true -p:Version="${VERSION#v}" -o /out
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends openssh-client ca-certificates \
