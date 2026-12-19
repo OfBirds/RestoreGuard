@@ -78,7 +78,9 @@ public sealed class S3ImmutabilityCheck(
                 {
                     yield return new Finding(
                         "s3/object-lock-retention-too-short", Severity.Red, expected.Service, expected.Name,
-                        $"Bucket '{audit.Bucket}' default retention is {retentionDays?.ToString() ?? "unknown"} day(s), below the required {minimum}.",
+                        retentionDays is null
+                            ? $"Bucket '{audit.Bucket}' has no default retention, below the required {minimum} day(s)."
+                            : $"Bucket '{audit.Bucket}' default retention is {retentionDays} day(s), below the required {minimum}.",
                         $"Raise the default retention rule to at least {minimum} day(s).");
                 }
             }
@@ -103,7 +105,7 @@ public sealed class S3ImmutabilityCheck(
                 {
                     yield return new Finding(
                         "s3/newest-object-stale", Severity.Red, expected.Service, expected.Name,
-                        $"Newest object '{audit.NewestObject.Key}' in bucket '{audit.Bucket}' is {inventory.CapturedAt - audit.NewestObject.LastModified:dd\\.hh\\:mm} old, above {expected.MaxNewestObjectAgeHours:0.#}h.",
+                        $"Newest object '{audit.NewestObject.Key}' in bucket '{audit.Bucket}' is {(inventory.CapturedAt - audit.NewestObject.LastModified).TotalHours:0}h old, above {expected.MaxNewestObjectAgeHours:0.#}h.",
                         "Check the backup job that writes to this bucket and its endpoint credentials.");
                 }
             }
