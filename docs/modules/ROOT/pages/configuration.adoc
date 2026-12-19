@@ -72,13 +72,17 @@ A list — one entry per dump job you run. Dump files are expected to be named
 ----
 "kubernetesClusters": [
   { "name": "homelab k3s", "alias": "mypve",
-    "kubectl": "pct exec 601 -- k3s kubectl", "veleroNamespace": "velero",
+    "kubectl": "pct exec 601 -- /usr/local/bin/k3s kubectl", "veleroNamespace": "velero",
     "maxBackupAgeHours": 26, "checkWorkloads": true }
 ]
 ----
 
 Each cluster has a unique `name`, an SSH `alias`, and a non-empty `kubectl`
-command prefix. `veleroNamespace` omitted defaults to `velero`; set it explicitly
+command prefix. For K3s in a Proxmox LXC, give the absolute path as in the example:
+`pct exec` runs with a minimal `PATH`, and a bare `k3s` fails with
+`Failed to exec "k3s"`. A PVC counts as backed up through the claim name Velero
+records on each pod-volume backup, so a pod replaced since the backup does not
+hide it. `veleroNamespace` omitted defaults to `velero`; set it explicitly
 to `null` to disable Velero requirements. `maxBackupAgeHours` must be positive.
 The provider runs read-only node, deployment, PVC, pod, Velero backup, schedule,
 pod-volume-backup, and optional CSI volume-snapshot queries. Each Bound PVC needs a
@@ -276,7 +280,7 @@ The script's log must mark runs with `=== <ts> sync start ===` /
 *Host needs:* read access to the log; the host's rclone remote must
 authenticate non-interactively.
 
-== `objectStorageBuckets` — S3-compatible immutability *(hand-edited)*
+== `objectStorageBuckets` — S3-compatible immutability
 
 [source,json]
 ----
@@ -355,7 +359,7 @@ Two more things ride on the same probe:
 
 *Host needs:* root on the PVE host that runs the PBS container.
 
-== `plex` — Plex database backups *(hand-edited)*
+== `plex` — Plex database backups
 
 [source,json]
 ----
@@ -384,6 +388,10 @@ Each audit makes one SSH round trip. The probe reads process names from `/proc`
 and `stat`s the library database and each backup file. It never opens a
 database or copies a file. Point `alias` at the machine or container that
 holds `dataDir`.
+
+The wizard asks for `alias`, `dataDir` and `maxBackupAgeDays`, and accepts a
+data directory only once the library database in it is readable over SSH.
+Set `backupDir` and `requireRunning` by hand.
 
 *Host needs:* permission to list the `Databases` folder (root works), and a
 POSIX shell with `grep` and `stat`.

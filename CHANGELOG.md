@@ -17,13 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `plex-db/missing`, `plex-db/hot-copy-risk` and `plex/not-running`.
   The audit makes one SSH round trip (`stat` plus a `/proc` process-name check).
   It never opens or copies a database. Also included: doctor preflight, config
-  validation and sanitized live fixtures. Native backups count as file-level
-  backup artifacts (`plex-native`).
+  validation, a guided-setup section (the data directory is live-probed for a
+  readable library database) and sanitized live fixtures. Native backups count
+  as file-level backup artifacts (`plex-native`).
+- `restoreguard --version` (or `version`) prints the version and the commit it
+  was built from. The Docker image reports the release tag.
 - Read-only S3-compatible object-storage immutability audits: mandatory bucket
   versioning, optional Object Lock/default retention, and optional newest-object
   freshness through signed GET metadata and bounded `ListObjectsV2` pagination.
   Rule IDs include `s3/versioning-disabled`, `s3/object-lock-*`,
-  `s3/newest-object-*`, and `s3/unreachable`. Includes configuration validation,
+  `s3/newest-object-*`, and `s3/unreachable`; ages print in hours. Includes configuration validation,
   doctor preflight, guided setup live probes, sanitized XML parser fixtures, and
   generated wizard transcripts. No probe object is written and no object body is
   downloaded.
@@ -31,12 +34,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   existing report sink and the new provider use the same dependency-free signer.
   No reporting behavior changed.
 - Optional multi-cluster Kubernetes/K3s auditing with Velero, PVC, workload,
-  and node protection checks plus read-only Doctor RBAC preflight.
+  and node protection checks plus read-only Doctor RBAC preflight. A PVC counts
+  as backed up through the claim Velero records on each pod-volume backup
+  (`velero.io/pvc-name`), so a pod replaced since the backup does not turn it RED.
 - Guided setup support for Kubernetes/K3s clusters, with live readiness and
-  optional Velero Backup-resource probes.
+  optional Velero Backup-resource probes; a failed probe shows its cause. For K3s
+  in a Proxmox LXC use `pct exec <id> -- /usr/local/bin/k3s kubectl`: `pct exec`
+  has a minimal `PATH`, so a bare `k3s` is not found.
 
 ### Fixed
 
+- **Off-site sync markers with extra fields:** a script that appends fields
+  before the closing `===` (`=== sync finished rc=0 candidate=… chunks=… ===`)
+  was read as having no runs since the change, so a job syncing daily showed
+  `offsite/stale`. Trailing space-separated fields are now ignored.
 - **Active off-site sync state:** an unfinished current run no longer overwrites
   the last completed result. `maxRunAgeHours` bounds the execution window; a
   job that exceeds it emits a RED hung finding instead of being treated as a

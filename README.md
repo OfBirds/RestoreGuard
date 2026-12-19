@@ -161,13 +161,15 @@ restoreguard             # first run: guided setup wizard writes restoreguard.js
 restoreguard doctor      # preflight: verifies every configured requirement per host
 restoreguard audit       # the audit: colored RED/YELLOW/GREEN report
 restoreguard audit --json   # stable machine-readable report on stdout
+restoreguard --version   # version + build commit
 restoreguard help
 ```
 
 `-c/--config <path>` selects a config file (default `./restoreguard.json`);
 `restoreguard.sample.json` is the annotated template for the advanced sections the
-wizard doesn't cover. The guided setup includes Kubernetes/K3s clusters: it
-live-probes the `kubectl` prefix and, when selected, Velero Backup access.
+wizard doesn't cover. The guided setup includes Kubernetes/K3s clusters (it
+live-probes the `kubectl` prefix and, when selected, Velero Backup access), S3
+buckets (signed metadata probe) and Plex (the library database must be readable).
 
 Alternatively, build a standalone binary yourself with the .NET 10 SDK (swap the
 RID for `win-x64` / `osx-arm64` as needed):
