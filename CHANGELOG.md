@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in a Proxmox LXC use `pct exec <id> -- /usr/local/bin/k3s kubectl`: `pct exec`
   has a minimal `PATH`, so a bare `k3s` is not found.
 
+### Changed
+- MongoDB.Driver 3.13.0 for the MongoDB report destination (was 3.10.0).
+
 ### Fixed
 
 - **Off-site sync markers with extra fields:** a script that appends fields
