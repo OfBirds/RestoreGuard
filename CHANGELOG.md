@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before the closing `===` (`=== sync finished rc=0 candidate=… chunks=… ===`)
   was read as having no runs since the change, so a job syncing daily showed
   `offsite/stale`. Trailing space-separated fields are now ignored.
+- The `pbsOffsite` backup location names the configured log
+  (`onedrive: (/var/log/… on host)`); it used to name a fixed
+  `pbs-onedrive-sync.sh` script whatever the user ran.
 - **Active off-site sync state:** an unfinished current run no longer overwrites
   the last completed result. `maxRunAgeHours` bounds the execution window; a
   job that exceeds it emits a RED hung finding instead of being treated as a

@@ -55,6 +55,19 @@ public class OffsiteJobTests
     }
 
     [Fact]
+    public async Task PbsOffsiteLocation_NamesTheConfiguredLog()
+    {
+        var ssh = new FakeOffsiteSsh(cmd => cmd.Contains("grep -E")
+            ? new SshResult(0, Fixtures.Read("pbs-sync-log-tail.txt"), "")
+            : new SshResult(0, """{"total":100,"free":40}""", ""));
+
+        var state = await new PbsOffsiteProvider(ssh).GetAsync(
+            new PbsOffsiteConfig("nas", "/var/log/offsite-copy.log", "b2:", "pbs-store"));
+
+        Assert.Equal("b2: (/var/log/offsite-copy.log on nas)", state.LastSync!.Location);
+    }
+
+    [Fact]
     public async Task JobWithoutRemote_NeverRunsRclone()
     {
         var ssh = new FakeOffsiteSsh(_ => new SshResult(0, "", ""));

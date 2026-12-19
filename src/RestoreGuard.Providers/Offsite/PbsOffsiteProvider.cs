@@ -88,12 +88,14 @@ public sealed partial class PbsOffsiteProvider(ISshProvider ssh)
         var (remote, remoteError) = await GetRemoteAsync(config.Alias, config.RcloneRemote, config, ct);
 
         var runs = ParseRuns(log);
+        // Name the configured log, not a script: users name their sync scripts differently.
+        var location = $"{config.RcloneRemote} ({config.LogPath} on {config.Alias})";
         var artifact = runs.LastCompleted is null
             ? null
             : new BackupArtifact(
                 Tier: BackupTier.CloudSync,
                 TargetService: config.TargetName,
-                Location: $"{config.RcloneRemote} (pbs-onedrive-sync.sh on {config.Alias})",
+                Location: location,
                 Timestamp: runs.LastCompleted.Value.Start,
                 SizeBytes: 0,
                 Method: "rclone-pbs-offsite",
@@ -104,7 +106,7 @@ public sealed partial class PbsOffsiteProvider(ISshProvider ssh)
             : new BackupArtifact(
                 Tier: BackupTier.CloudSync,
                 TargetService: config.TargetName,
-                Location: $"{config.RcloneRemote} (pbs-onedrive-sync.sh on {config.Alias})",
+                Location: location,
                 Timestamp: runs.ActiveStart.Value,
                 SizeBytes: 0,
                 Method: "rclone-pbs-offsite",
