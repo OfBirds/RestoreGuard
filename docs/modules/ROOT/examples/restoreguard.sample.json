@@ -246,7 +246,8 @@
   // Kubernetes / K3s clusters. The wizard live-probes the common setup; use
   // this form when hand-editing or adding an advanced command prefix.
   // kubectl is a command PREFIX executed on alias (for sshd-less LXC use
-  // e.g. "pct exec 601 -- k3s kubectl"). veleroNamespace: null explicitly
+  // e.g. "pct exec 601 -- /usr/local/bin/k3s kubectl": pct exec has a minimal
+  // PATH, so give the absolute path). veleroNamespace: null explicitly
   // disables Velero checks; omission defaults to "velero".
   "kubernetesClusters": [
     {

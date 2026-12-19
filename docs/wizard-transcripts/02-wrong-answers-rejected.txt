@@ -15,7 +15,9 @@ repo is /mnt/restic-repo, borg is /backups/borg with /root/.borg-pass; the
 canary /etc/fstab restores, any other path restores 0 bytes; PVE has node
 'pve' with storage 'pbs-store'; dataset tank/private exists; smartctl: ok on
 pve/hypervisor, no disks on nas, not installed on truenas. Kubernetes readyz
-works through kubectl or the documented K3s LXC prefix; Velero is in namespace velero.
+works through kubectl or the documented K3s LXC prefix (a bare `k3s` inside
+pct exec fails, as on a real Proxmox host); Velero is in namespace velero.
+Plex's library database is under the default data dir on nas.
 
 ---------------------------------- dialogue ----------------------------------
 
@@ -214,19 +216,19 @@ SMART host #2 SSH destination (e.g. pve or root@192.168.1.5; Enter = done): «En
 Do you run a Kubernetes or K3s cluster that RestoreGuard should audit? [y/N]: «y»
 Kubernetes cluster #1 SSH destination (e.g. pve or root@192.168.1.5; Enter = skip): «pve»
   testing  ssh pve 'echo ok'  ... OK
-  kubectl command prefix on that host (e.g. kubectl or pct exec 601 -- k3s kubectl) [kubectl]: «notkubectl»
-  checking ... PROBLEM — could not reach the Kubernetes API with that command — check kubectl and its context
+  kubectl command prefix on that host (e.g. kubectl or pct exec 601 -- /usr/local/bin/k3s kubectl) [kubectl]: «notkubectl»
+  checking ... PROBLEM — could not reach the Kubernetes API with that command: command not found
   Keep this value anyway? [y/N]: «n»
   (press Enter to skip this question)
-  kubectl command prefix on that host (e.g. kubectl or pct exec 601 -- k3s kubectl): «Enter»
+  kubectl command prefix on that host (e.g. kubectl or pct exec 601 -- /usr/local/bin/k3s kubectl): «Enter»
   Skipping this cluster (no working kubectl command).
 Kubernetes cluster #1 SSH destination (e.g. pve or root@192.168.1.5; Enter = skip): «pve»
   testing  ssh pve 'echo ok'  ... OK
-  kubectl command prefix on that host (e.g. kubectl or pct exec 601 -- k3s kubectl) [kubectl]: «Enter»
+  kubectl command prefix on that host (e.g. kubectl or pct exec 601 -- /usr/local/bin/k3s kubectl) [kubectl]: «Enter»
   checking ... OK — Kubernetes API is ready
   Does this cluster use Velero for backup coverage? [y/N]: «y»
   Velero namespace [velero]: «wrong-namespace»
-  checking ... PROBLEM — could not read Velero Backup resources there — check the namespace and RBAC
+  checking ... PROBLEM — could not read Velero Backup resources there (check the namespace and RBAC): backups.velero.io not found in that namespace
   Keep this value anyway? [y/N]: «n»
   (press Enter to skip this question)
   Velero namespace: «Enter»
@@ -249,9 +251,23 @@ Do you back up to an S3-compatible bucket (MinIO, Garage, R2, AWS)? [y/N]: «y»
   alert when the newest backup is older than (hours) [26]: «Enter»
   S3 region [us-east-1]: «Enter»
   checking bucket metadata (signed GET only) ... OK
-  a name for bucket #2 (Enter = skip): «EOF»
+  a name for bucket #2 (Enter = skip): «Enter»
 
-Configured: 1 Docker host(s), DB dumps, 1 Proxmox node(s), TrueNAS, 1 file-backup source(s), 1 ZFS dataset(s), 1 off-site job(s), 1 SQLite scan folder(s), SMART on 1 host(s), 1 Kubernetes cluster(s), 1 S3 bucket(s).
+--- Plex Media Server (its own scheduled database backups) ---
+Do you run Plex Media Server? [y/N]: «y»
+Plex host SSH destination (e.g. plex or root@192.168.1.20; Enter = skip): «nas»
+  testing  ssh nas 'echo ok'  ... OK
+  Plex data directory [/var/lib/plexmediaserver/Library/Application Support/Plex Media Server]: «/srv/plex»
+  checking ... PROBLEM — no readable library database at '/srv/plex/Plug-in Support/Databases/com.plexapp.plugins.library.db' (wrong path, or the SSH user may not read it)
+  Keep this value anyway? [y/N]: «n»
+  (press Enter to skip this question)
+  Plex data directory: «/var/lib/plexmediaserver/Library/Application Support/Plex Media Server»
+  checking ... OK — library database found
+  alert when the newest database backup is older than (days) [3.5]: «soon»
+  PROBLEM — 'soon' is not a positive number of days (Enter = 3.5).
+  alert when the newest database backup is older than (days) [3.5]: «Enter»
+
+Configured: 1 Docker host(s), DB dumps, 1 Proxmox node(s), TrueNAS, 1 file-backup source(s), 1 ZFS dataset(s), 1 off-site job(s), 1 SQLite scan folder(s), SMART on 1 host(s), 1 Kubernetes cluster(s), 1 S3 bucket(s), Plex database backups.
 Wrote restoreguard.json (+ suppressions.json for known exceptions later).
 
 Every audit also saves its JSON report to a per-user reports folder
@@ -366,7 +382,13 @@ Wizard result: config written
       "maxListKeys": 100,
       "maxListRequests": 5
     }
-  ]
+  ],
+  "plex": {
+    "alias": "nas",
+    "dataDir": "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server",
+    "maxBackupAgeDays": 3.5,
+    "requireRunning": true
+  }
 }
 
 === every SSH command the wizard ran (in order) ===
@@ -412,3 +434,6 @@ Wizard result: config written
  40. [pve] echo ok
  41. [pve] kubectl get --raw=/readyz > /dev/null
  42. [pve] kubectl get backups.velero.io -n 'wrong-namespace' -o json > /dev/null
+ 43. [nas] echo ok
+ 44. [nas] test -r '/srv/plex/Plug-in Support/Databases/com.plexapp.plugins.library.db'
+ 45. [nas] test -r '/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Plug-in Support/Databases/com.plexapp.plugins.library.db'

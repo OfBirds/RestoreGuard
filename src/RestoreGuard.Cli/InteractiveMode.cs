@@ -4,6 +4,7 @@ using RestoreGuard.Checks;
 using RestoreGuard.Core.Model;
 using RestoreGuard.Providers;
 using RestoreGuard.Providers.Docker;
+using RestoreGuard.Providers.Plex;
 using RestoreGuard.Providers.Pve;
 using RestoreGuard.Providers.S3;
 
@@ -659,13 +660,13 @@ public static class InteractiveMode
                     break;
 
                 var kubectl = await AskProbedAsync(io,
-                    "  kubectl command prefix on that host (e.g. kubectl or pct exec 601 -- k3s kubectl)", "kubectl",
+                    "  kubectl command prefix on that host (e.g. kubectl or pct exec 601 -- /usr/local/bin/k3s kubectl)", "kubectl",
                     async command =>
                     {
                         var r = await ssh.RunAsync(alias, $"{command} get --raw=/readyz > /dev/null");
                         return r.ExitCode == 0
                             ? (true, "Kubernetes API is ready")
-                            : (false, "could not reach the Kubernetes API with that command — check kubectl and its context");
+                            : (false, $"could not reach the Kubernetes API with that command: {LastErrorLine(r.StdErr)}");
                     });
                 if (kubectl.Length == 0)
                 {
@@ -683,7 +684,7 @@ public static class InteractiveMode
                                 $"{kubectl} get backups.velero.io -n {Sh(ns)} -o json > /dev/null");
                             return r.ExitCode == 0
                                 ? (true, "Velero Backup resources are readable")
-                                : (false, "could not read Velero Backup resources there — check the namespace and RBAC");
+                                : (false, $"could not read Velero Backup resources there (check the namespace and RBAC): {LastErrorLine(r.StdErr)}");
                         });
                     if (namespaceName.Length > 0)
                         veleroNamespace = namespaceName;
@@ -833,6 +834,33 @@ public static class InteractiveMode
             }
         }
 
+        io.WriteLine();
+        io.WriteLine("--- Plex Media Server (its own scheduled database backups) ---");
+        PlexConfig? plex = null;
+        if (AskYesNo(io, "Do you run Plex Media Server?"))
+        {
+            var alias = await AskSshDestinationAsync(ssh, io,
+                "Plex host SSH destination (e.g. plex or root@192.168.1.20; Enter = skip)");
+            var dataDir = alias.Length == 0 ? "" : await AskProbedAsync(io,
+                "  Plex data directory", PlexConfig.DefaultDataDir,
+                async dir =>
+                {
+                    // Same rule as config validation: relative would resolve against $HOME.
+                    if (!dir.StartsWith('/'))
+                        return (false, "must be an absolute path");
+                    var database = new PlexConfig(alias, dir).DatabasePath;
+                    var r = await ssh.RunAsync(alias, $"test -r {PlexProvider.Quote(database)}");
+                    return r.ExitCode == 0
+                        ? (true, "library database found")
+                        : (false, $"no readable library database at '{database}' (wrong path, or the SSH user may not read it)");
+                });
+            if (dataDir.StartsWith('/'))
+                plex = new PlexConfig(alias, dataDir,
+                    MaxBackupAgeDays: AskPositive(io, "  alert when the newest database backup is older than (days)", 3.5, "days"));
+            else if (alias.Length > 0)
+                io.WriteLine("  Skipping Plex (no library database confirmed).");
+        }
+
         var configured = new List<string>();
         if (dockerHosts.Count > 0) configured.Add($"{dockerHosts.Count} Docker host(s)");
         if (logicalDb is not null) configured.Add("DB dumps");
@@ -855,6 +883,7 @@ public static class InteractiveMode
         if (smartHosts.Count > 0) configured.Add($"SMART on {smartHosts.Count} host(s)");
         if (kubernetesClusters.Count > 0) configured.Add($"{kubernetesClusters.Count} Kubernetes cluster(s)");
         if (objectStorageBuckets.Count > 0) configured.Add($"{objectStorageBuckets.Count} S3 bucket(s)");
+        if (plex is not null) configured.Add("Plex database backups");
 
         if (configured.Count == 0)
         {
@@ -874,7 +903,8 @@ public static class InteractiveMode
             OffsiteJobs: offsiteJobs.Count > 0 ? offsiteJobs : null,
             SqliteBackupDirs: sqliteBackupDirs.Count > 0 ? sqliteBackupDirs : null,
             KubernetesClusters: kubernetesClusters.Count > 0 ? kubernetesClusters : null,
-            ObjectStorageBuckets: objectStorageBuckets.Count > 0 ? objectStorageBuckets : null);
+            ObjectStorageBuckets: objectStorageBuckets.Count > 0 ? objectStorageBuckets : null,
+            Plex: plex);
 
         var configDir = Path.GetDirectoryName(Path.GetFullPath(configPath))!;
         var suppressionsPath = Path.Combine(configDir, "suppressions.json");
@@ -945,8 +975,7 @@ public static class InteractiveMode
             }
 
             io.WriteLine("FAILED");
-            var reason = result.StdErr.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                .LastOrDefault() ?? "no error output";
+            var reason = LastErrorLine(result.StdErr);
             io.WriteLine($"    {reason}");
             if (reason.Contains("Permission denied", StringComparison.OrdinalIgnoreCase))
             {
@@ -1023,16 +1052,24 @@ public static class InteractiveMode
 
     private static string Sh(string s) => "'" + s.Replace("'", "'\\''") + "'";
 
-    private static double AskHours(WizardIO io, double defaultHours)
+    /// <summary>The cause a failed probe shows: the last non-empty stderr line.</summary>
+    private static string LastErrorLine(string stderr) =>
+        stderr.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .LastOrDefault() ?? "no error output";
+
+    private static double AskHours(WizardIO io, double defaultHours) =>
+        AskPositive(io, "  alert when the newest backup is older than (hours)", defaultHours, "hours");
+
+    private static double AskPositive(WizardIO io, string prompt, double defaultValue, string unit)
     {
         // Re-asks on garbage instead of silently using the default — the only
         // acceptable silent path is Enter, which IS the default.
         while (true)
         {
-            var answer = Ask(io, "  alert when the newest backup is older than (hours)", defaultHours.ToString());
-            if (double.TryParse(answer, out var h) && h > 0)
-                return h;
-            io.WriteLine($"  PROBLEM — '{answer}' is not a positive number of hours (Enter = {defaultHours}).");
+            var answer = Ask(io, prompt, defaultValue.ToString());
+            if (double.TryParse(answer, out var value) && value > 0)
+                return value;
+            io.WriteLine($"  PROBLEM — '{answer}' is not a positive number of {unit} (Enter = {defaultValue}).");
         }
     }
 
