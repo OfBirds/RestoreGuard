@@ -44,6 +44,28 @@ public class PbsOffsiteTests
     }
 
     [Fact]
+    public void MarkersWithTrailingFields_StillParse()
+    {
+        // Seen in the field: a script that appends context to its markers was read as
+        // months stale while it synced daily.
+        var runs = PbsOffsiteProvider.ParseRuns(
+            "=== 2026-12-18 05:00 CET sync start candidate=20261218-040003 ===\n"
+            + "=== sync finished rc=0 candidate=20261218-040003 chunks=82978 verification=passed ===\n"
+            + "=== 2026-12-19 05:00 CET sync start candidate=20261219-040002 ===\n"
+            + "=== sync finished rc=3 candidate=20261219-040002 chunks=83765 ===\n"
+            + "=== restoreguard timezone +01:00 ===\n");
+        Assert.Equal(3, runs.LastCompleted!.Value.Rc);
+        Assert.Equal(new DateTimeOffset(2026, 12, 19, 4, 0, 0, TimeSpan.Zero), runs.LastCompleted!.Value.Start);
+        Assert.Null(runs.ActiveStart);
+
+        // Extra fields need a separating space: "rc=0x" is not an exit code.
+        var garbled = PbsOffsiteProvider.ParseRuns(
+            "=== 2026-12-19 05:00 CET sync start ===\n=== sync finished rc=0x ===\n=== restoreguard timezone +01:00 ===\n");
+        Assert.Null(garbled.LastCompleted);
+        Assert.NotNull(garbled.ActiveStart);
+    }
+
+    [Fact]
     public void GoldenFile_RcloneAboutBecomesStorageTarget()
     {
         var target = PbsOffsiteProvider.ParseAbout(Fixtures.Read("rclone-about.json"), Config);

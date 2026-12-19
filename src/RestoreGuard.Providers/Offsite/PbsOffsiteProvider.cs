@@ -114,10 +114,12 @@ public sealed partial class PbsOffsiteProvider(ISshProvider ssh)
         return new OffsiteState(artifact, active, remote, remoteError);
     }
 
-    [GeneratedRegex(@"^=== (?<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (?<zone>\S+) sync start ===$")]
+    // Scripts may append space-separated fields before the closing "===" (e.g.
+    // "candidate=… chunks=…"); a strict match there silently read every run as missing.
+    [GeneratedRegex(@"^=== (?<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (?<zone>\S+) sync start(?: .*)? ===$")]
     private static partial Regex SyncStart();
 
-    [GeneratedRegex(@"^=== sync finished rc=(?<rc>-?\d+) ===$")]
+    [GeneratedRegex(@"^=== sync finished rc=(?<rc>-?\d+)(?: .*)? ===$")]
     private static partial Regex SyncFinished();
 
     [GeneratedRegex(@"^=== restoreguard timezone (?<offset>[+-]\d{2}:\d{2}) ===$", RegexOptions.Multiline)]
