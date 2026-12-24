@@ -44,7 +44,7 @@ public class AuditRunnerTests : IDisposable
     }
 
     private static async Task<(int Exit, string StdOut, string StdErr)> RunAsync(
-        RestoreGuardConfig config, string configDir, ISshProvider? ssh = null)
+        RestoreGuardConfig config, string configDir, ISshProvider? ssh = null, bool json = true)
     {
         var stdout = new StringWriter();
         var stderr = new StringWriter();
@@ -53,7 +53,7 @@ public class AuditRunnerTests : IDisposable
         {
             Console.SetOut(stdout);
             Console.SetError(stderr);
-            var exit = await AuditRunner.RunAsync(config, configDir, ssh ?? new HalfDeadLabSsh(), jsonOutput: true);
+            var exit = await AuditRunner.RunAsync(config, configDir, ssh ?? new HalfDeadLabSsh(), json);
             return (exit, stdout.ToString(), stderr.ToString());
         }
         finally
@@ -82,15 +82,64 @@ public class AuditRunnerTests : IDisposable
         var errors = report.RootElement.GetProperty("providerErrors").EnumerateArray().Select(e => e.GetString()).ToList();
         Assert.Contains(errors, e => e!.Contains("deadhost") && e.Contains("timed out"));
 
+        // The report says what it looked at and which sections nobody configured.
+        var coverage = report.RootElement.GetProperty("coverage");
+        Assert.Equal(
+            ["dockerHosts goodhost True", "dockerHosts deadhost False"],
+            coverage.GetProperty("probes").EnumerateArray().Select(p =>
+                $"{p.GetProperty("section").GetString()} {p.GetProperty("target").GetString()} {p.GetProperty("ok").GetBoolean()}"));
+        var notConfigured = coverage.GetProperty("notConfigured").EnumerateArray().Select(s => s.GetString()).ToList();
+        Assert.Contains("pveNodes", notConfigured);
+        Assert.DoesNotContain("dockerHosts", notConfigured);
+
         // stderr narrates every probe: the header, the success, the failure.
         Assert.Contains("auditing: 2 probe(s)", progress);
-        Assert.Contains("ok    [docker] goodhost", progress);
-        Assert.Contains("FAIL  [docker] deadhost", progress);
+        Assert.Contains("ok    [dockerHosts] goodhost", progress);
+        Assert.Contains("FAIL  [dockerHosts] deadhost", progress);
         Assert.Contains("discovery done", progress);
 
         // Even with no reporting section, the report was persisted (default folder).
         Assert.Contains("report ok    folder", progress);
         Assert.True(File.Exists(Path.Combine(_dir.FullName, "default-reports", "latest.json")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NothingToAudit_IsRefusedNeverGreen(bool json)
+    {
+        var reportingOnly = new RestoreGuardConfig(
+            Reporting: new ReportingConfig(new FolderSinkConfig(Path.Combine(_dir.FullName, "reports"))));
+
+        var (exit, stdout, progress) = await RunAsync(reportingOnly, _dir.FullName, json: json);
+
+        Assert.Equal(2, exit);
+        Assert.Empty(stdout);
+        Assert.Contains("Nothing to audit", progress);
+        Assert.False(Directory.Exists(Path.Combine(_dir.FullName, "reports"))); // nothing published either
+    }
+
+    [Fact]
+    public async Task TextReport_NamesTheSectionsThatAreNotConfigured()
+    {
+        var (_, stdout, _) = await RunAsync(
+            new RestoreGuardConfig([new DockerHostConfig("goodhost")]), _dir.FullName, json: false);
+
+        Assert.Contains("Not checked (no config section): logicalDbBackups, pveNodes, trueNas,", stdout);
+    }
+
+    [Fact]
+    public async Task DashboardHostThatCannotBeRead_IsAProviderError()
+    {
+        // The k3s node answers, so the check itself has nothing to report.
+        var config = new RestoreGuardConfig(DashboardDrift: new DashboardDriftCliConfig("goodhost", ["deadhost"]));
+
+        var (exit, stdout, _) = await RunAsync(config, _dir.FullName);
+
+        Assert.Equal(1, exit);
+        using var report = JsonDocument.Parse(stdout);
+        Assert.Contains("docker ps failed on deadhost",
+            Assert.Single(report.RootElement.GetProperty("providerErrors").EnumerateArray()).GetString());
     }
 
     [Fact]
@@ -107,7 +156,7 @@ public class AuditRunnerTests : IDisposable
         Assert.Contains(report.RootElement.GetProperty("providerErrors").EnumerateArray().Select(e => e.GetString()),
             e => e!.Contains("deadhost"));
         Assert.Contains("auditing: 8 probe(s)", progress);
-        Assert.Contains("FAIL  [k8s] deadhost", progress);
+        Assert.Contains("FAIL  [kubernetesClusters] deadhost", progress);
     }
 
     [Fact]

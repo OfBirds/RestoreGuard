@@ -186,7 +186,14 @@ public static class InteractiveMode
         io.WriteLine();
         io.WriteLine("--- Database dumps (a folder of nightly <name>_<yyyyMMdd>.sql.gz files) ---");
         LogicalDbBackupConfig? logicalDb = null;
-        if (AskYesNo(io, "Do you have a dump folder like that to watch?"))
+        var watchDumps = AskYesNo(io, "Do you have a dump folder like that to watch?");
+        if (watchDumps && dockerHosts.Count == 0)
+        {
+            io.WriteLine("  Skipping: dumps are checked against the databases on your Docker hosts, and you");
+            io.WriteLine("  added none. To check only that the folder stays fresh, add it below as a folder");
+            io.WriteLine("  of archive files (d).");
+        }
+        else if (watchDumps)
         {
             var host = await AskSshDestinationAsync(ssh, io,
                 "  SSH destination of the machine holding the dumps (e.g. nas or root@192.168.1.10; Enter = skip)",
@@ -221,7 +228,19 @@ public static class InteractiveMode
                         io.WriteLine($"  PROBLEM — '{method}' is not one of: pg_dumpall, mysqldump, mongodump.");
                     }
                     var prodOnly = AskYesNo(io, "  does this job dump ONLY containers named 'prod' (skipping 'staging')?");
-                    logicalDb = new LogicalDbBackupConfig(host, path, [host],
+                    // The machine that stores the dumps need not be the one that runs the
+                    // databases (a NAS), and only Docker hosts can be checked for coverage.
+                    var aliases = dockerHosts.Select(h => h.Alias).ToList();
+                    string[] covers = [host];
+                    while (covers.Length == 0 || covers.Except(aliases).Any())
+                    {
+                        covers = Ask(io, "  which Docker host(s) run the databases in these dumps, comma-separated",
+                                string.Join(", ", aliases))
+                            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                        if (covers.Except(aliases).FirstOrDefault() is { } unknown)
+                            io.WriteLine($"  PROBLEM — '{unknown}' is not one of: {string.Join(", ", aliases)}.");
+                    }
+                    logicalDb = new LogicalDbBackupConfig(host, path, covers,
                         Method: method, RequireProdNaming: prodOnly);
                 }
                 else
@@ -942,7 +961,7 @@ public static class InteractiveMode
     /// has a different meaning (the record's default is `velero`). The general wizard
     /// serializer omits nulls to keep the generated file approachable, so restore this
     /// one semantic null after serializing the rest of the config.</summary>
-    private static string SerializeWizardConfig(RestoreGuardConfig config)
+    internal static string SerializeWizardConfig(RestoreGuardConfig config)
     {
         var root = JsonSerializer.SerializeToNode(config, WizardJson)!.AsObject();
         if (config.KubernetesClusters is { } clusters && root["kubernetesClusters"] is JsonArray rendered)

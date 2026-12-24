@@ -52,14 +52,14 @@ public static class ReportingWizard
         {
             if (File.Exists(reportingPath))
                 File.Delete(reportingPath);
-            File.WriteAllText(configPath, JsonSerializer.Serialize(
-                config with { ReportingFile = null, Reporting = null }, InteractiveMode.WizardJson));
+            File.WriteAllText(configPath, InteractiveMode.SerializeWizardConfig(
+                config with { ReportingFile = null, Reporting = null }));
         }
         else
         {
             File.WriteAllText(reportingPath, JsonSerializer.Serialize(reporting, InteractiveMode.WizardJson));
-            File.WriteAllText(configPath, JsonSerializer.Serialize(
-                config with { ReportingFile = reportingFileName, Reporting = null }, InteractiveMode.WizardJson));
+            File.WriteAllText(configPath, InteractiveMode.SerializeWizardConfig(
+                config with { ReportingFile = reportingFileName, Reporting = null }));
         }
 
         io.WriteLine();

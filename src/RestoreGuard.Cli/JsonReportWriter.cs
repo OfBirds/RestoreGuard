@@ -8,6 +8,13 @@ using RestoreGuard.Core.Model;
 
 namespace RestoreGuard.Cli;
 
+/// <summary>What one audit looked at, in config section names, and the sections nobody
+/// configured: a green report says nothing about those.</summary>
+public sealed record Coverage(IReadOnlyList<CoverageProbe> Probes, IReadOnlyList<string> NotConfigured);
+
+/// <summary>Ok = the probe read everything it was asked to. The reason is in providerErrors.</summary>
+public sealed record CoverageProbe(string Section, string Target, bool Ok);
+
 /// <summary>
 /// The stable machine-readable report: everything a script or dashboard needs,
 /// on stdout. Field names are a contract — additive changes only.
@@ -39,8 +46,8 @@ public static class JsonReportWriter
     /// field except <c>target</c> and <c>hash</c>), so all copies of one audit share a hash
     /// and a reader can dedup across targets.
     /// </summary>
-    public static string Write(Report report, LabInventory inventory, IReadOnlyList<string> providerErrors,
-        string? target = null)
+    public static string Write(Report report, LabInventory inventory, Coverage coverage,
+        IReadOnlyList<string> providerErrors, string? target = null)
     {
         var core = new
         {
@@ -56,6 +63,7 @@ public static class JsonReportWriter
                 red = report.Findings.Count(f => f.Severity == Severity.Red),
                 yellow = report.Findings.Count(f => f.Severity == Severity.Yellow),
             },
+            coverage,
             findings = report.Findings,
             suppressedFindings = report.SuppressedFindings,
             activeSuppressions = report.ActiveSuppressions,

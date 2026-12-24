@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using RestoreGuard.Core.Model;
@@ -16,11 +17,17 @@ public sealed record PbsOffsiteConfig(
 /// lines. RcloneRemote is optional — set it to also watch the remote's capacity
 /// (`rclone about`; not every backend supports it).</summary>
 public sealed record OffsiteJobConfig(
+    [Description("Name for this job in the report.")]
     string Name,
+    [Description("The machine that runs the job. " + ConfigText.SshDestination)]
     string Alias,
+    [Description("The job's log file, with the start and finish markers.")]
     string LogPath,
+    [Description("rclone remote whose free space to watch, for example 'onedrive:'. Omit it when the backend does not support rclone about.")]
     string? RcloneRemote = null,
+    [Description("Age limit in hours for the last finished run.")]
     double MaxSyncAgeHours = 26,
+    [Description("How many hours a run may go without its finish marker before it counts as stuck.")]
     double MaxRunAgeHours = 6);
 
 /// <summary>

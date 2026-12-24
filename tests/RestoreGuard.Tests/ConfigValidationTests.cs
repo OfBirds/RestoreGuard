@@ -34,6 +34,34 @@ public class ConfigValidationTests
     }
 
     [Fact]
+    public void SettingsThatWouldCheckNothing_AreErrors()
+    {
+        var errors = (Minimal() with
+        {
+            DockerHosts = [new DockerHostConfig("docker1")],
+            LogicalDbBackups =
+            [
+                new LogicalDbBackupConfig("nas", "/dumps", ["DOCKER1", "nas"]), // any case is the same host
+                new LogicalDbBackupConfig("nas", "/dumps", []),
+            ],
+            DashboardDrift = new DashboardDriftCliConfig("k3s1", []),
+        }).Validate();
+
+        Assert.Equal(3, errors.Count);
+        Assert.StartsWith("logicalDbBackups[0].coversHosts: 'nas' is not an alias in dockerHosts", errors[0]);
+        Assert.StartsWith("logicalDbBackups[1].coversHosts is empty", errors[1]);
+        Assert.StartsWith("dashboardDrift.dashboardHostAliases is empty", errors[2]);
+    }
+
+    [Fact]
+    public void SnapshotAge_NegativeIsAnError_AndTheOldZeroStillLoads()
+    {
+        Assert.Contains("pbsMaxSnapshotAgeHours must be positive.", (Minimal() with { PbsMaxSnapshotAgeHours = -1 }).Validate());
+        // 0.1.16 and older wrote 0 when the reporting menu rewrote a config without the setting.
+        Assert.Empty((Minimal() with { PbsMaxSnapshotAgeHours = 0 }).Validate());
+    }
+
+    [Fact]
     public void FileBackupKindRequirementsAreChecked()
     {
         var config = Minimal() with

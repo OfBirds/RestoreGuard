@@ -37,6 +37,10 @@ list:
 | `retriggerCondition` _(optional)_ | a note describing what should reopen the decision
 |===
 
+An unknown or misspelled setting is an error, like in the main config: an entry
+with a mistyped `expires` would hide its finding forever.
+`restoreguard schema suppressions` prints the exact format.
+
 == What a suppressed finding looks like
 
 Suppressed findings are *not dropped*. Every audit report — text and JSON —

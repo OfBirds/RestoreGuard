@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -8,22 +9,39 @@ namespace RestoreGuard.Providers.S3;
 /// <summary>One read-only S3-compatible bucket to audit. Credentials use the same
 /// inline-or-file pattern as reporting destinations; files keep values out of JSON.</summary>
 public sealed record S3BucketConfig(
+    [Description("Unique name for this bucket in the report.")]
     string Name,
+    [Description("Origin URL of the store, without a path, for example https://s3.example.com.")]
     string Endpoint,
+    [Description("The bucket.")]
     string Bucket,
+    [Description("Key prefix to look under for the newest object.")]
     string Prefix = "",
+    [Description("Region used to sign requests.")]
     string Region = "us-east-1",
+    [Description("true puts the bucket in the path (self-hosted stores), false in the hostname (AWS).")]
     bool ForcePathStyle = true,
+    [Description("Access key id. Prefer accessKeyFile.")]
     string? AccessKey = null,
+    [Description("File with the access key id, on the machine that runs restoreguard.")]
     string? AccessKeyFile = null,
+    [Description("Secret key. Prefer secretKeyFile.")]
     string? SecretKey = null,
+    [Description("File with the secret key, on the machine that runs restoreguard.")]
     string? SecretKeyFile = null,
+    [Description("Read the bucket's Object Lock settings.")]
     bool CheckObjectLock = true,
+    [Description("Object Lock with a default retention must be on.")]
     bool ObjectLockRequired = true,
+    [Description("Shortest acceptable default retention, in days.")]
     int? MinRetentionDays = null,
+    [Description("Check the newest object's age with a bounded listing.")]
     bool CheckNewestObject = false,
+    [Description("Age limit in hours for the newest object.")]
     double MaxNewestObjectAgeHours = 26,
+    [Description("Keys per listing page, 1 to 1000.")]
     int MaxListKeys = 100,
+    [Description("Listing pages per audit, 1 to 100. When they run out before the newest object is certain, the result is YELLOW.")]
     int MaxListRequests = 5);
 
 public sealed record S3VersioningState(string? Status, bool MfaDeleteEnabled)

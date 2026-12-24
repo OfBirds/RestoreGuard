@@ -61,8 +61,8 @@ Docker host #2 SSH destination (e.g. nas or root@192.168.1.10; Enter = done): «
 Do you have a dump folder like that to watch? [y/N]: «yws»
   Please answer y or n (Enter = no).
 Do you have a dump folder like that to watch? [y/N]: «y»
-  SSH destination of the machine holding the dumps (e.g. nas or root@192.168.1.10; Enter = skip) [nas]: «Enter»
-  testing  ssh nas 'echo ok'  ... OK
+  SSH destination of the machine holding the dumps (e.g. nas or root@192.168.1.10; Enter = skip) [nas]: «pve»
+  testing  ssh pve 'echo ok'  ... OK
   folder with the dump files [/var/backups/db-prod]: «/nonexistent»
   checking ... PROBLEM — folder not found on the host — check the path
   Keep this value anyway? [y/N]: «n»
@@ -73,6 +73,9 @@ Do you have a dump folder like that to watch? [y/N]: «y»
   PROBLEM — 'pgdump' is not one of: pg_dumpall, mysqldump, mongodump.
   which tool writes these dumps (pg_dumpall, mysqldump, or mongodump) [pg_dumpall]: «mysqldump»
   does this job dump ONLY containers named 'prod' (skipping 'staging')? [y/N]: «n»
+  which Docker host(s) run the databases in these dumps, comma-separated [nas]: «pve»
+  PROBLEM — 'pve' is not one of: nas.
+  which Docker host(s) run the databases in these dumps, comma-separated [nas]: «nas»
 
 --- Proxmox VE (checks every VM/LXC has a fresh PBS or vzdump backup) ---
 Do you run Proxmox VE? [y/N]: «y»
@@ -291,7 +294,7 @@ Wizard result: config written
   ],
   "logicalDbBackups": [
     {
-      "host": "nas",
+      "host": "pve",
       "path": "/var/backups/db-prod",
       "coversHosts": [
         "nas"
@@ -395,9 +398,9 @@ Wizard result: config written
   1. [badhost] echo ok
   2. [nas] echo ok
   3. [nas] command -v '/opt/nodocker' > /dev/null 2>&1 || [ -x '/opt/nodocker' ]
-  4. [nas] echo ok
-  5. [nas] find '/nonexistent' -maxdepth 1 -name '*.sql.gz' 2>/dev/null | wc -l; [ -d '/nonexistent' ]
-  6. [nas] find '/var/backups/db-prod' -maxdepth 1 -name '*.sql.gz' 2>/dev/null | wc -l; [ -d '/var/backups/db-prod' ]
+  4. [pve] echo ok
+  5. [pve] find '/nonexistent' -maxdepth 1 -name '*.sql.gz' 2>/dev/null | wc -l; [ -d '/nonexistent' ]
+  6. [pve] find '/var/backups/db-prod' -maxdepth 1 -name '*.sql.gz' 2>/dev/null | wc -l; [ -d '/var/backups/db-prod' ]
   7. [pve] echo ok
   8. [pve] pvesh get /nodes/'wrongnode'/status --output-format json > /dev/null
   9. [pve] echo ok

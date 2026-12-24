@@ -1,9 +1,14 @@
+using System.ComponentModel;
 using RestoreGuard.Core.Model;
 
 namespace RestoreGuard.Providers.Docker;
 
 /// <summary>One Docker host to discover, with the docker binary path quirk per host.</summary>
-public sealed record DockerHostConfig(string Alias, string DockerPath = "docker");
+public sealed record DockerHostConfig(
+    [Description(ConfigText.SshDestination + " Needs access to the Docker daemon.")]
+    string Alias,
+    [Description("The docker command on that host. Use an absolute path when docker is not in the SSH user's PATH.")]
+    string DockerPath = "docker");
 
 /// <summary>
 /// Read-only Docker discovery over SSH: inspect every container, then resolve each

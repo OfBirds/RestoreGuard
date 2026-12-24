@@ -69,6 +69,12 @@ public static class DashboardRegistrationDriftWizard
             }
         }
 
+        if (dockerHosts.Count == 0)
+        {
+            io.WriteLine("  Skipping dashboard check (no Docker hosts to scan).");
+            return;
+        }
+
         // k3s master for ConfigMap access
         var k3sAlias = await AskSshDestinationAsync(ssh, io,
             "  k3s master SSH destination (for ConfigMap access, e.g. user@k3s-master; Enter = skip)");
@@ -80,9 +86,7 @@ public static class DashboardRegistrationDriftWizard
 
         // Live-probe: fetch ConfigMap and show registered services
         io.Write("  Fetching dashboard ConfigMap... ");
-        var probeResult = await ssh.RunAsync(k3sAlias,
-            "kubectl -n homepage get configmap homepage-config -o go-template='{{index .data \"services.yaml\"}}' 2>/dev/null || " +
-            "k3s kubectl -n homepage get configmap homepage-config -o go-template='{{index .data \"services.yaml\"}}' 2>/dev/null");
+        var probeResult = await ssh.RunAsync(k3sAlias, DashboardProvider.ReadServices);
 
         if (probeResult.ExitCode != 0)
         {
@@ -172,9 +176,13 @@ public static class DashboardRegistrationDriftWizard
         {
             var sf = updated.SuppressionsFile ?? "suppressions.json";
             var sp = Path.IsPathRooted(sf) ? sf : Path.Combine(configDir, sf);
-            var existing = File.Exists(sp)
-                ? JsonSerializer.Deserialize<List<Suppression>>(File.ReadAllText(sp), InteractiveMode.WizardJson) ?? []
-                : [];
+            var problems = new List<string>();
+            var existing = File.Exists(sp) ? ConfigJson.Read<List<Suppression>>(sp, root: "suppressions", problems) : [];
+            if (existing is null)
+            {
+                RestoreGuardConfig.PrintProblems(sp, problems);
+                return;
+            }
             foreach (var entry in suppressions)
             {
                 var idx = entry.IndexOf('/');
@@ -192,7 +200,7 @@ public static class DashboardRegistrationDriftWizard
                 updated = updated with { SuppressionsFile = sf };
         }
 
-        File.WriteAllText(configPath, JsonSerializer.Serialize(updated, InteractiveMode.WizardJson));
+        File.WriteAllText(configPath, InteractiveMode.SerializeWizardConfig(updated));
 
         io.WriteLine();
         io.WriteLine($"  Dashboard drift check configured (k3s={k3sAlias}, {dockerHosts.Count} host(s)).");

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using RestoreGuard.Core.Model;
 using RestoreGuard.Providers.Docker;
 
@@ -6,7 +7,13 @@ namespace RestoreGuard.Providers.Sqlite;
 /// <summary>One rsync/plain-copy backup directory to scan for hot-copied SQLite
 /// databases (vaultwarden, the *arrs, Home Assistant, paperless — half of
 /// selfhosted runs on SQLite).</summary>
-public sealed record SqliteBackupDirConfig(string Name, string Alias, string Path);
+public sealed record SqliteBackupDirConfig(
+    [Description("Name for this folder in the report.")]
+    string Name,
+    [Description(ConfigText.SshDestination)]
+    string Alias,
+    [Description("The backup folder. Not the live data folder: open databases there are normal.")]
+    string Path);
 
 /// <summary>
 /// Read-only scan of a backup directory tree for `*-wal` / `*-shm` files. SQLite

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using RestoreGuard.Cli;
 using RestoreGuard.Providers;
 using RestoreGuard.Providers.Docker;
@@ -54,10 +55,10 @@ public class DoctorTests
         // + 2 offsite jobs + 1 sqlite dir + 2 plex (data dir + library db)
         Assert.Equal(29, probes.Count);
         Assert.Equal(
-            ["db-dumps", "docker", "file-backup", "offsite", "pbs-maintenance", "pbs-offsite", "plex", "pve", "restore-canary", "smart", "sqlite", "truenas", "zfs-replication"],
-            probes.Select(p => p.Area).Distinct().Order(StringComparer.Ordinal).ToList());
+            ["dockerHosts", "fileBackups", "logicalDbBackups", "offsiteJobs", "pbsMaintenance", "pbsOffsite", "plex", "pveNodes", "smartHosts", "sqliteBackupDirs", "trueNas", "zfsReplications"],
+            probes.Select(p => p.Section).Distinct().Order(StringComparer.Ordinal).ToList());
         // The sqlite scan dir gets an existence preflight.
-        Assert.Single(probes, p => p.Area == "sqlite" && p.Command == "[ -d '/backups/appdata' ]");
+        Assert.Single(probes, p => p.Section == "sqliteBackupDirs" && p.Command == "[ -d '/backups/appdata' ]");
 
         // The per-host docker path quirk carries into the probe command.
         Assert.Contains(probes, p => p.Host == "lab55" && p.Command.StartsWith("/usr/bin/docker", StringComparison.Ordinal));
@@ -73,7 +74,7 @@ public class DoctorTests
     [Fact]
     public void OffsiteJobs_ProbeLogAndOptionallyTheRemote()
     {
-        var probes = Doctor.BuildProbes(FullConfig()).Where(p => p.Area == "offsite").ToList();
+        var probes = Doctor.BuildProbes(FullConfig()).Where(p => p.Section == "offsiteJobs").ToList();
 
         Assert.Equal(2, probes.Count);
         var withRemote = Assert.Single(probes, p => p.Host == "lab99");
@@ -86,7 +87,7 @@ public class DoctorTests
     [Fact]
     public void ZfsEntries_ProbeSourceAndReplicaDatasetsExist()
     {
-        var probes = Doctor.BuildProbes(FullConfig()).Where(p => p.Area == "zfs-replication").ToList();
+        var probes = Doctor.BuildProbes(FullConfig()).Where(p => p.Section == "zfsReplications").ToList();
 
         Assert.Equal(3, probes.Count);
         Assert.Contains(probes, p => p.Host == "lab99" && p.Command == "zfs list 'tank/data' > /dev/null");
@@ -99,7 +100,7 @@ public class DoctorTests
     [Fact]
     public void CanarySources_GetARealRestoreProbe()
     {
-        var probes = Doctor.BuildProbes(FullConfig()).Where(p => p.Area == "restore-canary").ToList();
+        var probes = Doctor.BuildProbes(FullConfig()).Where(p => p.Requirement.StartsWith("canary", StringComparison.Ordinal)).ToList();
 
         Assert.Equal(2, probes.Count);
         // Restic dumps 'latest' directly; borg resolves the newest archive name first
@@ -121,7 +122,7 @@ public class DoctorTests
 
         var probes = Doctor.BuildProbes(config with { Plex = new PlexConfig("myplexhost") });
 
-        Assert.All(probes, p => Assert.Equal(("myplexhost", "plex"), (p.Host, p.Area)));
+        Assert.All(probes, p => Assert.Equal(("myplexhost", "plex"), (p.Host, p.Section)));
         Assert.Equal(
             ["test -d '/var/lib/plexmediaserver/Library/Application Support/Plex Media Server'",
              "test -r '/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Plug-in Support/Databases/com.plexapp.plugins.library.db'"],
@@ -144,7 +145,7 @@ public class DoctorTests
     {
         var config = new RestoreGuardConfig([], null, null, 26, null, null, null, null, null, null,
             KubernetesClusters: [new KubernetesClusterConfig("cluster-a", "pve99")]);
-        var probes = Doctor.BuildProbes(config).Where(p => p.Area == "k8s").ToList();
+        var probes = Doctor.BuildProbes(config).Where(p => p.Section == "kubernetesClusters").ToList();
 
         Assert.Equal(9, probes.Count);
         Assert.Contains(probes, p => p.Command == "kubectl get --raw=/readyz > /dev/null");
@@ -165,7 +166,7 @@ public class DoctorTests
     {
         var config = new RestoreGuardConfig([], null, null, 26, null, null, null, null, null, null,
             KubernetesClusters: [new KubernetesClusterConfig("cluster-a", "pve99", VeleroNamespace: null, CheckWorkloads: false)]);
-        var probes = Doctor.BuildProbes(config).Where(p => p.Area == "k8s").ToList();
+        var probes = Doctor.BuildProbes(config).Where(p => p.Section == "kubernetesClusters").ToList();
 
         Assert.Single(probes);
         Assert.DoesNotContain(probes, p => p.Command.Contains("auth can-i"));
@@ -176,7 +177,7 @@ public class DoctorTests
     {
         var config = new RestoreGuardConfig([], null, null, 26, null, null, null, null, null, null,
             KubernetesClusters: [new KubernetesClusterConfig("cluster-a", "pve99", CheckWorkloads: false)]);
-        var probes = Doctor.BuildProbes(config).Where(probe => probe.Area == "k8s").ToList();
+        var probes = Doctor.BuildProbes(config).Where(probe => probe.Section == "kubernetesClusters").ToList();
 
         Assert.Equal(7, probes.Count);
         Assert.Contains(probes, probe => probe.Command.Contains("list persistentvolumeclaims --all-namespaces"));
@@ -233,27 +234,102 @@ public class DoctorTests
     }
 
     [Fact]
-    public async Task ReportingOnlyConfig_VerifiesDestinationsInsteadOfNothingConfigured()
+    public async Task ReportingOnlyConfig_VerifiesDestinationsButStillHasNothingToAudit()
     {
         var reportDir = Directory.CreateTempSubdirectory("rg-doctor-reporting");
-        var empty = new RestoreGuardConfig([], null, null, 26, null, null, null, null, null, null);
-        var reportingOnly = empty with { Reporting = new ReportingConfig(new FolderSinkConfig(reportDir.FullName)) };
+        try
+        {
+            var (emptyExit, empty) = await RunAsync(new RestoreGuardConfig());
+            var (reportingExit, reporting) = await RunAsync(new RestoreGuardConfig(
+                Reporting: new ReportingConfig(new FolderSinkConfig(reportDir.FullName))));
+
+            Assert.Equal(2, emptyExit);
+            Assert.Contains("Nothing to audit", empty);
+            Assert.DoesNotContain("report destination writable", empty);
+            Assert.Equal(2, reportingExit);
+            Assert.Contains("[ OK ] (local)    reporting            report destination writable", reporting);
+            Assert.Contains("Nothing to audit", reporting);
+            Assert.DoesNotContain("All requirements satisfied", reporting);
+        }
+        finally
+        {
+            reportDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DashboardDrift_ProbesTheConfigMapAndEveryDockerHost()
+    {
+        var probes = Doctor.BuildProbes(new RestoreGuardConfig(
+            DashboardDrift: new DashboardDriftCliConfig("k3s1", ["docker1", "docker2"])));
+
+        Assert.Equal(["k3s1", "docker1", "docker2"], probes.Select(p => p.Host));
+        Assert.All(probes, p => Assert.Equal("dashboardDrift", p.Section));
+        Assert.All(probes, p => Assert.EndsWith("> /dev/null", p.Command));
+    }
+
+    [Fact]
+    public async Task Json_IsTheWholeOfStdout_AndNamesEveryRequirement()
+    {
+        var reportDir = Directory.CreateTempSubdirectory("rg-doctor-json");
+        try
+        {
+            var config = new RestoreGuardConfig(
+                [new DockerHostConfig("docker1")],
+                Reporting: new ReportingConfig(new FolderSinkConfig(reportDir.FullName)));
+
+            var (exit, stdout) = await RunAsync(config, json: true);
+            Assert.Equal(0, exit);
+            var root = JsonDocument.Parse(stdout).RootElement;
+            Assert.Equal(1, root.GetProperty("schemaVersion").GetInt32());
+            Assert.True(root.GetProperty("ok").GetBoolean());
+            Assert.Empty(root.GetProperty("configErrors").EnumerateArray());
+            Assert.Equal(["dockerHosts", "reporting"],
+                root.GetProperty("requirements").EnumerateArray().Select(r => r.GetProperty("section").GetString()));
+
+            (exit, stdout) = await RunAsync(config with
+            {
+                KubernetesClusters = [new KubernetesClusterConfig("cluster-a", "k3s1", VeleroNamespace: null)],
+            }, json: true);
+            Assert.Equal(2, exit);
+            root = JsonDocument.Parse(stdout).RootElement;
+            Assert.False(root.GetProperty("ok").GetBoolean());
+            var failed = root.GetProperty("requirements").EnumerateArray().First(r => !r.GetProperty("ok").GetBoolean());
+            Assert.Equal("k3s1", failed.GetProperty("host").GetString());
+            Assert.Equal("kubernetesClusters", failed.GetProperty("section").GetString());
+            Assert.Equal("RBAC allows reading Kubernetes nodes", failed.GetProperty("requirement").GetString());
+            Assert.Equal("expected stdout 'yes', got 'no'", failed.GetProperty("problem").GetString());
+        }
+        finally
+        {
+            reportDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Json_NothingToAudit_IsAConfigError()
+    {
+        var (exit, stdout) = await RunAsync(new RestoreGuardConfig(), json: true);
+
+        Assert.Equal(2, exit);
+        var root = JsonDocument.Parse(stdout).RootElement;
+        Assert.False(root.GetProperty("ok").GetBoolean());
+        Assert.StartsWith("Nothing to audit", Assert.Single(root.GetProperty("configErrors").EnumerateArray()).GetString());
+    }
+
+    private static async Task<(int Exit, string StdOut)> RunAsync(RestoreGuardConfig config, bool json = false)
+    {
         var output = new StringWriter();
         var original = Console.Out;
         try
         {
             Console.SetOut(output);
-            Assert.Equal(2, await Doctor.RunAsync(empty, new DoctorSsh(), reportDir.FullName));
-            Assert.Equal(0, await Doctor.RunAsync(reportingOnly, new DoctorSsh(), reportDir.FullName));
+            return (await Doctor.RunAsync(config, new DoctorSsh(), json: json), output.ToString());
         }
         finally
         {
             Console.SetOut(original);
-            reportDir.Delete(recursive: true);
         }
-
-        Assert.Contains("Nothing configured", output.ToString());
-        Assert.Contains("report destination writable", output.ToString());
     }
 
     private sealed class FakeStorage(bool lockEnabled) : IObjectStorageProvider

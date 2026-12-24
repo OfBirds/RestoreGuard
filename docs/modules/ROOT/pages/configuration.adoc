@@ -5,14 +5,30 @@ from (or pass `-c/--config <path>`). This page explains each section; the
 <<full-sample,complete annotated sample>> at the bottom is a copy-paste
 starting point (it also ships in the repo as `restoreguard.sample.json`).
 
-Three global rules:
+Four global rules:
 
 * *Every section is optional.* A check only runs when its section is present.
-  Start with one section and grow.
+  Start with one section and grow. Every report lists the sections you left out,
+  and a config that checks nothing at all is refused.
+* *Unknown settings are errors.* A misspelled section would otherwise never run
+  while the audit stays green. All problems are listed at once, each with its
+  path and, when it looks like a typo, the setting you probably meant.
 * *Hosts are SSH aliases* from the operator machine's `~/.ssh/config`
   (key-based auth — see xref:getting-started.adoc[Getting started]).
 * *Comments and trailing commas are allowed* in the file, so you can annotate
   your own config.
+
+`restoreguard schema` prints the JSON Schema of this file for the version you
+have installed: every setting with its type, default and meaning.
+`restoreguard schema reporting` and `restoreguard schema suppressions` do the
+same for the two files it can point at. Save the output next to your config and
+name it in a `"$schema"` key, and an editor completes and checks settings as you
+type:
+
+[source,shell]
+----
+restoreguard schema > restoreguard.schema.json
+----
 
 The guided wizard (bare `restoreguard` on first run, or the setup menu entry)
 writes the common sections for you, with live validation. The sections it
@@ -58,7 +74,7 @@ A list — one entry per dump job you run. Dump files are expected to be named
 [cols="1,3"]
 |===
 | `host` / `path` | where the dump files land (checked over SSH)
-| `coversHosts` | which `dockerHosts`' database containers this job is responsible for
+| `coversHosts` | which `dockerHosts`' database containers this job is responsible for. Each entry must be an alias from `dockerHosts`: databases on any other machine can't be seen, so naming one is an error. To watch only the age of a dump folder, use `fileBackups` with kind `dir`
 | `maxDumpAgeHours` | freshness limit; `26` suits a nightly job with margin
 | `method` | what the job runs: `pg_dumpall`, `mysqldump`, or `mongodump`. A container whose *engine* needs a different method is a RED — a `pg_dumpall` of a MariaDB "succeeds" but is unrestorable
 | `requireProdNaming` | `true` mirrors jobs that dump only containers named `prod` (skipping `staging`) and flags unmatched ones for review; `false` expects a dump for *every* running DB container
@@ -409,6 +425,25 @@ so probe its host instead.
 
 *Host needs:* root (raw device access), `smartmontools` installed.
 
+== `dashboardDrift` — containers missing from the dashboard
+
+[source,json]
+----
+"dashboardDrift": {
+  "k3sMasterAlias": "myk3smaster",
+  "dashboardHostAliases": ["mydockerhost", "myotherhost"]
+}
+----
+
+Finds running containers with published ports that nobody added to the Homepage
+dashboard. `k3sMasterAlias` is the k3s node to read the Homepage config from,
+`dashboardHostAliases` are the Docker hosts to scan. The `g` menu entry sets it
+up with live probes. See
+xref:dashboard-registration-drift.adoc[Dashboard drift check].
+
+*Host needs:* on the k3s node, `kubectl` or `k3s kubectl` with read access to the
+`homepage` namespace; on each Docker host, Docker daemon access.
+
 [#reporting]
 == `reportingFile` — where audit reports are delivered (a shared, standalone file)
 
@@ -498,7 +533,7 @@ by hand.
 ----
 
 Path to the xref:suppressions.adoc[suppressions] list, relative to the config
-file.
+file. The file must exist; an empty list (`[]`) is fine.
 
 [[full-sample]]
 == The full annotated sample

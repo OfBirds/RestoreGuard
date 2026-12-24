@@ -10,6 +10,24 @@
     "red": 1,
     "yellow": 0
   },
+  "coverage": {
+    "probes": [
+      {
+        "section": "dockerHosts",
+        "target": "lab55",
+        "ok": true
+      },
+      {
+        "section": "dockerHosts",
+        "target": "lab118",
+        "ok": false
+      }
+    ],
+    "notConfigured": [
+      "pveNodes",
+      "plex"
+    ]
+  },
   "findings": [
     {
       "ruleId": "db-backup/stale",
@@ -36,5 +54,5 @@
     "lab118: unreachable"
   ],
   "target": "offsite-minio",
-  "hash": "b56f7f88575be8a8ea2e0425d5a2daf97d23831d21009ef6047cd5fc8c7ca1ff"
+  "hash": "947b787a0357c1d219dd8f9be82aef625a4c298ddbd4c1d4d975bcb8731d8ccf"
 }

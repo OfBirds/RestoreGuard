@@ -16,6 +16,7 @@ public class ReportingWizardTests : IDisposable
         var config = new RestoreGuardConfig([new DockerHostConfig("nas")], null, null, 26,
             null, null, null, null, null, SuppressionsFile: "suppressions.json");
         File.WriteAllText(ConfigPath, JsonSerializer.Serialize(config, InteractiveMode.WizardJson));
+        File.WriteAllText(Path.Combine(_dir.FullName, "suppressions.json"), "[]");
     }
 
     public void Dispose() => _dir.Delete(recursive: true);

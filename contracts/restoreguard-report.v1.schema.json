@@ -55,6 +55,33 @@
         "yellow": { "type": "integer", "minimum": 0 }
       }
     },
+    "coverage": {
+      "description": "What the verdict is about, in config section names. Additive since schemaVersion 1.",
+      "type": "object",
+      "required": ["probes", "notConfigured"],
+      "additionalProperties": true,
+      "properties": {
+        "probes": {
+          "description": "Everything this audit tried to read. ok=false: it could not read all of it, and providerErrors has the reason.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["section", "target", "ok"],
+            "additionalProperties": true,
+            "properties": {
+              "section": { "type": "string" },
+              "target": { "type": "string" },
+              "ok": { "type": "boolean" }
+            }
+          }
+        },
+        "notConfigured": {
+          "description": "Config sections that are absent. Nothing in them was looked at, so a green report says nothing about them.",
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
     "findings": {
       "description": "Active findings, one per failed/degraded check.",
       "type": "array",

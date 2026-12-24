@@ -97,10 +97,11 @@ public class WizardTranscriptTests
                 "/opt/nodocker", "n", "",                    // docker path typo -> don't keep -> Enter -> plain docker
                 "",                                          // docker: done
                 "yws",                                       // yes/no typo -> re-asked
-                "y", "", "/nonexistent", "n",                // dumps: default host; bad path -> don't keep
+                "y", "pve", "/nonexistent", "n",             // dumps stored on pve; bad path -> don't keep
                 "/var/backups/db-prod",                      // corrected path
                 "pgdump", "mysqldump",                       // method typo -> re-asked -> corrected
                 "n",                                         // prod-only: no
+                "pve", "nas",                                // covers pve: not a Docker host -> re-asked -> nas
                 "y", "pve", "wrongnode", "n", "",            // pve: rejected node name -> Enter -> node skipped
                 "pve", "",                                   // retry: dest ok, node default 'pve' ok
                 "bogus-storage", "n", "",                    // unreadable storage -> don't keep -> EMPTY -> warning
