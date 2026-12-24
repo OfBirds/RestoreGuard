@@ -48,10 +48,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `coversHosts` entries that are not in `dockerHosts`, an empty `coversHosts` and
   an empty `dashboardHostAliases` are errors: they checked nothing. Guided setup
   now asks which Docker hosts a dump folder on another machine covers.
+- A name used twice in `fileBackups`, `zfsReplications` or `offsiteJobs` is an
+  error: the entry with the fresh backup hid the dead one. So is an entry in
+  `excludeDatasets` that can't match anything, like `/mnt/tank/private`.
+- More databases need a dump: PostGIS, TimescaleDB, pgvector and Percona images,
+  and images you built on an official one, recognized by their data folder.
+  Exporters, `mongo-express`, PostgREST and dump sidecars no longer count as
+  databases.
 - Audit progress and `doctor` name the config section a line belongs to
   (`[dockerHosts]`, was `[docker]`).
 
 ### Fixed
+- **A dead dump job could hide behind another host's.** With one job per host, a
+  container that has the same name on both was green as long as one host still
+  had a dump. A dump now counts only for the hosts its job covers.
+- A host that runs two engines (say, Postgres and MariaDB) can have one
+  `logicalDbBackups` entry per method. Each entry used to report the other
+  engine's databases as uncovered.
+- Cloud-sync tasks of a dataset in `excludeDatasets` showed up in the audit.
 - A config that is not valid JSON, or points at a missing suppressions file, gets
   a message and exit 2 instead of a stack trace.
 - The dashboard check ignored a Docker host it could not read. That is now a

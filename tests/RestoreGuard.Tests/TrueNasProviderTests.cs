@@ -86,6 +86,16 @@ public class TrueNasProviderTests
             syncs.Select(a => a.TargetService).Order(StringComparer.Ordinal).ToList());
     }
 
+    [Theory]
+    [InlineData("ssd_pool_one/files")]
+    [InlineData("ssd_pool_one")] // everything below it is excluded too
+    public async Task CloudSyncTaskOfAnExcludedDataset_IsDroppedLikeItsSnapshots(string excluded)
+    {
+        var inventory = await new TrueNasProvider(new FakeMidcltSsh()).GetAsync(new TrueNasConfig("truenas", [excluded]));
+
+        Assert.DoesNotContain(inventory.Artifacts, a => a.TargetService == "ssd_pool_one/files");
+    }
+
     [Fact]
     public void RunningCloudSyncUsesStartTime()
     {

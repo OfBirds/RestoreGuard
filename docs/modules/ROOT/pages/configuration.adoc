@@ -85,6 +85,14 @@ A list — one entry per dump job you run. Dump files are expected to be named
 | `requireProdNaming` | `true` mirrors jobs that dump only containers named `prod` (skipping `staging`) and flags unmatched ones for review; `false` expects a dump for *every* running DB container
 |===
 
+A host that runs two engines needs one entry per `method`; both may name the same
+folder. When two entries cover the same host with the same method, a dump in either
+folder counts.
+
+A database container is recognized by its image name or, for an image you built
+yourself, by its data folder (`/var/lib/postgresql`, `/var/lib/mysql`,
+`/data/configdb`).
+
 *Host needs:* read access to the dump directory.
 
 == `kubernetesClusters` — Kubernetes / K3s
@@ -279,8 +287,9 @@ is `zfs list -H -p -t snapshot` (read-only, no `zfs send/recv` is ever run).
 
 Pool health and scrub age, per-dataset capacity, snapshot freshness, cloud-sync
 task state, and top-level datasets that never leave the box. `excludeDatasets`
-are dropped before they enter the model at all — use it for datasets that are
-intentionally not audited.
+are dropped before they enter the model at all, with their children, snapshots and
+cloud-sync tasks — use it for datasets that are intentionally not audited. Write
+them as TrueNAS shows them: `tank/private`, not `/mnt/tank/private`.
 
 `maxRunAgeHours` (default `6`) bounds a TrueNAS cloud-sync task's running state.
 A fresh running task is YELLOW because this query does not include a prior completed result;

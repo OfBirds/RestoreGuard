@@ -16,7 +16,7 @@ namespace RestoreGuard.Providers.FileBackups;
 /// must be restorable from the LATEST snapshot — proof the repo actually restores,
 /// not just that snapshots exist.</summary>
 public sealed record FileBackupSource(
-    [Description("Name for this source in the report.")]
+    [Description("Name for this source in the report. Must be unique.")]
     string Name,
     [Description("restic and borg need repo and passwordFile, dir needs path, haos needs vmid, snapper needs snapperConfig, kopia needs nothing more (connect the repository once on the host).")]
     [AllowedValues("restic", "borg", "kopia", "dir", "haos", "snapper")]

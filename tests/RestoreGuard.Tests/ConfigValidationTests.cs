@@ -54,6 +54,43 @@ public class ConfigValidationTests
     }
 
     [Fact]
+    public void NamesThatWouldHideOneBackupBehindAnother_AreErrors()
+    {
+        var errors = (Minimal() with
+        {
+            FileBackups =
+            [
+                new FileBackupSource("volumes", "dir", "lab1", Path: "/backups"),
+                new FileBackupSource("volumes", "dir", "lab2", Path: "/backups"),
+                new FileBackupSource("Volumes", "dir", "lab3", Path: "/backups"), // reads the same in a report
+            ],
+            ZfsReplications = [new("tank", "lab1", "tank/a"), new("tank", "lab2", "tank/a")],
+            OffsiteJobs = [new("offsite", "lab1", "/var/log/a.log"), new("offsite", "lab2", "/var/log/a.log")],
+        }).Validate();
+
+        Assert.Equal(
+            [
+                "fileBackups[1].name 'volumes' is used twice: a dead backup could hide behind the other one.",
+                "fileBackups[2].name 'Volumes' is used twice: a dead backup could hide behind the other one.",
+                "zfsReplications[1].name 'tank' is used twice: a dead backup could hide behind the other one.",
+                "offsiteJobs[1].name 'offsite' is used twice: a dead backup could hide behind the other one.",
+            ], errors);
+    }
+
+    [Theory]
+    [InlineData("/mnt/tank/private")]
+    [InlineData("tank/private/")]
+    [InlineData("tank//private")]
+    [InlineData(" tank/private")]
+    [InlineData("")]
+    public void AnExclusionThatCanNeverMatch_IsAnError(string dataset)
+    {
+        var error = Assert.Single((Minimal() with { TrueNas = new TrueNasCliConfig("nas", ["tank/ok", dataset]) }).Validate());
+
+        Assert.StartsWith("trueNas.excludeDatasets[1] must be a dataset as TrueNAS shows it", error);
+    }
+
+    [Fact]
     public void SnapshotAge_NegativeIsAnError_AndTheOldZeroStillLoads()
     {
         Assert.Contains("pbsMaxSnapshotAgeHours must be positive.", (Minimal() with { PbsMaxSnapshotAgeHours = -1 }).Validate());

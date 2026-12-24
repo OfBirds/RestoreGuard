@@ -329,7 +329,12 @@ public static class InteractiveMode
                                 : (false, "no DATASET with that exact path (format: pool/dataset, forward slashes). "
                                     + "If this is a folder inside a dataset: no exclusion needed — RestoreGuard only reads dataset metadata (sizes, snapshots), never file contents");
                         },
-                        normalize: d => d.Replace('\\', '/').Trim('/'));
+                        RestoreGuardConfig.DatasetProblem,
+                        normalize: d =>
+                        {
+                            var path = d.Replace('\\', '/');
+                            return (path.StartsWith("/mnt/", StringComparison.Ordinal) ? path[5..] : path).Trim('/');
+                        });
                     if (ds.Length == 0)
                         break;
                     excluded.Add(ds);
@@ -378,8 +383,9 @@ public static class InteractiveMode
                     }
                 }
 
-                var name = Ask(io, "  a name for this entry",
-                    $"{sourceDataset} @ {sourceAlias}" + (targetAlias is null ? "" : $" -> {targetAlias}"));
+                var name = AskName(io, "  a name for this entry",
+                    $"{sourceDataset} @ {sourceAlias}" + (targetAlias is null ? "" : $" -> {targetAlias}"),
+                    zfsReplications.Select(z => z.Name));
                 var hours = AskHours(io, 26); // one answer drives both limits; split via the sample json
                 zfsReplications.Add(new(name, sourceAlias, sourceDataset, targetAlias, targetDataset,
                     MaxSnapshotAgeHours: hours, MaxReplicaAgeHours: hours));
@@ -427,7 +433,8 @@ public static class InteractiveMode
                             : (false, "`rclone about` failed — check the remote name (some backends don't support about)");
                     }, Shell.RcloneRemoteProblem);
                 offsiteJobs.Add(new(
-                    Ask(io, "  a name for this job", $"offsite {alias} {Path.GetFileNameWithoutExtension(logPath)}"),
+                    AskName(io, "  a name for this job", $"offsite {alias} {Path.GetFileNameWithoutExtension(logPath)}",
+                        offsiteJobs.Select(o => o.Name)),
                     alias, logPath, remote.Length > 0 ? remote : null,
                     MaxSyncAgeHours: AskHours(io, 26)));
             }
@@ -497,7 +504,7 @@ public static class InteractiveMode
                             }
                         }, RestoreGuardConfig.CanaryProblem);
                     fileBackups.Add(new(
-                        Ask(io, "  a name for this source", $"{tool} {host} {Shell.Redact(repo)}"),
+                        AskName(io, "  a name for this source", $"{tool} {host} {Shell.Redact(repo)}", fileBackups.Select(f => f.Name)),
                         tool, host, Repo: repo, PasswordFile: passFile,
                         MaxAgeHours: AskHours(io, 26),
                         CanaryPath: canary.Length > 0 ? canary : null));
@@ -520,7 +527,7 @@ public static class InteractiveMode
                     if (path.Length == 0)
                         break;
                     fileBackups.Add(new(
-                        Ask(io, "  a name for this source", $"archives {host} {path}"),
+                        AskName(io, "  a name for this source", $"archives {host} {path}", fileBackups.Select(f => f.Name)),
                         "dir", host, Path: path, MaxAgeHours: AskHours(io, 26)));
                     break;
                 }
@@ -544,7 +551,7 @@ public static class InteractiveMode
                         io.WriteLine("OK");
                     }
                     fileBackups.Add(new(
-                        Ask(io, "  a name for this source", $"kopia {host}"),
+                        AskName(io, "  a name for this source", $"kopia {host}", fileBackups.Select(f => f.Name)),
                         "kopia", host, MaxAgeHours: AskHours(io, 26)));
                     break;
                 }
@@ -565,7 +572,7 @@ public static class InteractiveMode
                     if (cfg.Length == 0)
                         break;
                     fileBackups.Add(new(
-                        Ask(io, "  a name for this source", $"snapper {host} {cfg}"),
+                        AskName(io, "  a name for this source", $"snapper {host} {cfg}", fileBackups.Select(f => f.Name)),
                         "snapper", host, SnapperConfig: cfg, MaxAgeHours: AskHours(io, 26)));
                     break;
                 }
@@ -586,7 +593,7 @@ public static class InteractiveMode
                     if (vmid.Length == 0)
                         break;
                     fileBackups.Add(new(
-                        Ask(io, "  a name for this source", "home-assistant full backup"),
+                        AskName(io, "  a name for this source", "home-assistant full backup", fileBackups.Select(f => f.Name)),
                         "haos", host, Vmid: int.Parse(vmid),
                         MaxAgeHours: AskHours(io, 192)));
                     break;
@@ -1072,6 +1079,17 @@ public static class InteractiveMode
     private static string LastErrorLine(string stderr) =>
         stderr.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .LastOrDefault() ?? "no error output";
+
+    /// <summary>Asks for an entry's name. The config check refuses one used twice, so the
+    /// suggestion counts up until it is free and Enter always works.</summary>
+    private static string AskName(WizardIO io, string prompt, string suggestion, IEnumerable<string> taken)
+    {
+        var used = taken.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var free = suggestion;
+        for (var n = 2; used.Contains(free); n++)
+            free = $"{suggestion} {n}";
+        return AskValid(io, prompt, free, name => used.Contains(name!) ? "is the name of another entry." : null);
+    }
 
     private static double AskHours(WizardIO io, double defaultHours) =>
         AskPositive(io, "  alert when the newest backup is older than (hours)", defaultHours, "hours");

@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using RestoreGuard.Core;
 using RestoreGuard.Core.Model;
 
@@ -7,62 +6,56 @@ namespace RestoreGuard.Checks;
 /// <summary>Options for one dump job. Method is what the job runs (pg_dumpall,
 /// mysqldump, …). RequireProdNaming mirrors jobs that only dump containers named
 /// 'prod' (and skip 'staging'); when false, every running DB container on the
-/// covered hosts is expected to have a dump.</summary>
+/// covered hosts is expected to have a dump. Folder is where the job's dumps land,
+/// as their Location shows it (null = any dump in the inventory).</summary>
 public sealed record DbBackupCoverageOptions(
     IReadOnlyList<string> CoveredHosts,
     TimeSpan MaxDumpAge,
     string Method = "pg_dumpall",
     bool RequireProdNaming = true,
-    long SuspiciouslySmallBytes = 2048);
+    long SuspiciouslySmallBytes = 2048,
+    string? Folder = null)
+{
+    public bool Covers(string host) => CoveredHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
+
+    public bool Holds(BackupArtifact dump) =>
+        Folder is null || dump.Location[..Math.Max(0, dump.Location.LastIndexOf('/'))] == Folder;
+}
 
 /// <summary>
-/// Cross-checks live DB containers against one logical-dump job's output. Beyond
+/// Cross-checks live DB containers against the output of the logical-dump jobs. Beyond
 /// existence/freshness/size, the dump METHOD must fit the engine: pg_dumpall against
 /// a FerretDB/DocumentDB or MariaDB instance "succeeds" yet is unrestorable — the
 /// exact silent failure this product exists to catch (and did catch, live).
-/// One check instance per configured job.
 /// </summary>
-public sealed partial class DbBackupCoverageCheck(DbBackupCoverageOptions options) : ICheck
+public sealed class DbBackupCoverageCheck(params IReadOnlyList<DbBackupCoverageOptions> jobs) : ICheck
 {
     public string RuleId => "db-backup";
 
-    [GeneratedRegex("postgres|documentdb|mysql|mariadb|mongo", RegexOptions.IgnoreCase)]
-    private static partial Regex DbImage();
+    // Two jobs for the same host and engine would report the same gap twice.
+    public IEnumerable<Finding> Evaluate(LabInventory inventory) =>
+        jobs.SelectMany(job => Evaluate(job, inventory)).Distinct();
 
-    /// <summary>The dump method that validly captures this engine, or null when no
-    /// supported dump method exists (a mismatch whatever the job runs).</summary>
-    private static string? ExpectedMethod(string image)
-    {
-        if (image.Contains("documentdb", StringComparison.OrdinalIgnoreCase)
-            || image.Contains("ferretdb", StringComparison.OrdinalIgnoreCase))
-        {
-            return null; // pg-wire lies about it; mongodump via FerretDB is the real path
-        }
-        if (image.Contains("mysql", StringComparison.OrdinalIgnoreCase)
-            || image.Contains("mariadb", StringComparison.OrdinalIgnoreCase))
-        {
-            return "mysqldump";
-        }
-        if (image.Contains("mongo", StringComparison.OrdinalIgnoreCase))
-        {
-            return "mongodump";
-        }
-        return "pg_dumpall";
-    }
-
-    public IEnumerable<Finding> Evaluate(LabInventory inventory)
+    private IEnumerable<Finding> Evaluate(DbBackupCoverageOptions options, LabInventory inventory)
     {
         var dumps = inventory.Backups
             .Where(b => b.Tier == BackupTier.LogicalDb && b.Method == options.Method)
             .ToLookup(b => b.TargetService, StringComparer.Ordinal);
 
         var dbContainers = inventory.Services.Where(s =>
-            options.CoveredHosts.Contains(s.Host, StringComparer.OrdinalIgnoreCase)
-            && s.State == "running"
-            && s.Image is not null && DbImage().IsMatch(s.Image));
+            options.Covers(s.Host) && s.State == "running" && DatabaseContainer.IsDatabase(s));
 
         foreach (var db in dbContainers)
         {
+            // Only jobs for this host count: a container of the same name on another
+            // host has dumps too, and they say nothing about this one.
+            var hostJobs = jobs.Where(j => j.Covers(db.Host)).ToList();
+
+            // Two engines on one host take two jobs, and each answers for its own engine.
+            var expected = DatabaseContainer.DumpMethod(db);
+            if (expected != options.Method && hostJobs.Any(j => j.Method == expected))
+                continue;
+
             if (options.RequireProdNaming)
             {
                 if (db.Name.Contains("staging", StringComparison.OrdinalIgnoreCase))
@@ -78,7 +71,7 @@ public sealed partial class DbBackupCoverageCheck(DbBackupCoverageOptions option
                 }
             }
 
-            var latest = dumps[db.Name].OrderByDescending(b => b.Timestamp).FirstOrDefault();
+            var latest = dumps[db.Name].Where(b => hostJobs.Any(j => j.Holds(b))).MaxBy(b => b.Timestamp);
             if (latest is null)
             {
                 yield return new Finding(
@@ -112,7 +105,6 @@ public sealed partial class DbBackupCoverageCheck(DbBackupCoverageOptions option
                     "Confirm the DB is genuinely this small (new app?) — if not, the dump is truncated.");
             }
 
-            var expected = ExpectedMethod(db.Image!);
             if (expected != options.Method)
             {
                 yield return new Finding(

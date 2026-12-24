@@ -18,7 +18,7 @@ namespace RestoreGuard.Cli;
 public sealed record RestoreGuardConfig(
     [Description("Docker hosts. Compares each container's declared compose mounts with its live mounts, and finds containers that run an outdated compose config.")]
     IReadOnlyList<DockerHostConfig>? DockerHosts = null,
-    [Description("Scheduled database dump jobs, one entry per job. Dump files must be named <container>_<yyyyMMdd>.sql.gz.")]
+    [Description("Scheduled database dump jobs, one entry per job and method. Dump files must be named <container>_<yyyyMMdd>.sql.gz.")]
     IReadOnlyList<LogicalDbBackupConfig>? LogicalDbBackups = null,
     [Description("Proxmox VE nodes. Every VM and container needs a fresh image backup (PBS or vzdump).")]
     IReadOnlyList<PveNodeConfig>? PveNodes = null,
@@ -183,6 +183,16 @@ public sealed record RestoreGuardConfig(
         {
             if (!string.IsNullOrWhiteSpace(value)) Check(setting, problem(value));
         }
+        // These sections find an entry's backups by its name.
+        void CheckNames(string section, IEnumerable<string> names)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, i) in names.Select((n, i) => (n, i)))
+            {
+                if (!string.IsNullOrWhiteSpace(name) && !seen.Add(name))
+                    errors.Add($"{section}[{i}].name '{name}' is used twice: a dead backup could hide behind the other one.");
+            }
+        }
 
         foreach (var (h, i) in DockerHosts.Select((h, i) => (h, i)))
         {
@@ -218,12 +228,15 @@ public sealed record RestoreGuardConfig(
         if (TrueNas is { } trueNas)
         {
             Check("trueNas.alias", Shell.DestinationProblem(trueNas.Alias));
+            foreach (var (dataset, i) in (trueNas.ExcludeDatasets ?? []).Select((d, i) => (d, i)))
+                Check($"trueNas.excludeDatasets[{i}]", DatasetProblem(dataset));
             if (trueNas.MaxRunAgeHours <= 0) errors.Add("trueNas.maxRunAgeHours must be positive.");
         }
 
         foreach (var (h, i) in (SmartHosts ?? []).Select((h, i) => (h, i)))
             Check($"smartHosts[{i}]", Shell.DestinationProblem(h));
 
+        CheckNames("fileBackups", (FileBackups ?? []).Select(s => s.Name));
         foreach (var (s, i) in (FileBackups ?? []).Select((s, i) => (s, i)))
         {
             if (string.IsNullOrWhiteSpace(s.Name)) errors.Add($"fileBackups[{i}].name is empty.");
@@ -249,6 +262,7 @@ public sealed record RestoreGuardConfig(
                 errors.Add($"fileBackups[{i}].canaryPath is only supported for restic and borg (kind is '{s.Kind}').");
         }
 
+        CheckNames("zfsReplications", (ZfsReplications ?? []).Select(z => z.Name));
         foreach (var (z, i) in (ZfsReplications ?? []).Select((z, i) => (z, i)))
         {
             if (string.IsNullOrWhiteSpace(z.Name)) errors.Add($"zfsReplications[{i}].name is empty.");
@@ -261,6 +275,7 @@ public sealed record RestoreGuardConfig(
                 errors.Add($"zfsReplications[{i}] needs BOTH targetAlias and targetDataset (or neither for snapshot-only).");
         }
 
+        CheckNames("offsiteJobs", (OffsiteJobs ?? []).Select(o => o.Name));
         foreach (var (o, i) in (OffsiteJobs ?? []).Select((o, i) => (o, i)))
         {
             if (string.IsNullOrWhiteSpace(o.Name)) errors.Add($"offsiteJobs[{i}].name is empty.");
@@ -381,6 +396,13 @@ public sealed record RestoreGuardConfig(
         && value.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-')
             ? null : "is not a valid Kubernetes namespace.";
 
+    /// <summary>An exclusion is compared with the dataset names TrueNAS reports, so one
+    /// written any other way would protect nothing.</summary>
+    internal static string? DatasetProblem(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Trim() == value && !value.Contains("//")
+        && value[0] != '/' && value[^1] != '/' && !value.Any(char.IsControl)
+            ? null : "must be a dataset as TrueNAS shows it (tank/private, not a path like /mnt/tank/private), or it would exclude nothing.";
+
     /// <summary>A relative path would resolve against the SSH user's home and quietly
     /// audit the wrong place.</summary>
     internal static string? FullPathProblem(string? value) =>
@@ -426,7 +448,7 @@ public sealed record LogicalDbBackupConfig(
 public sealed record TrueNasCliConfig(
     [Description(ConfigText.SshDestination + " Needs an admin user that can run midclt.")]
     string Alias,
-    [Description("Datasets (pool/dataset) the owner does not want audited. They are dropped, with their children, before anything looks at them.")]
+    [Description("Datasets the owner does not want audited, as TrueNAS shows them (tank/private, not /mnt/tank/private). They are dropped, with their children, before anything looks at them.")]
     IReadOnlyList<string>? ExcludeDatasets = null,
     [Description("Age limit in hours for each dataset's newest automatic snapshot.")]
     double MaxSnapshotAgeHours = 26,

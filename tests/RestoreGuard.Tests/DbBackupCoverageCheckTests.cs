@@ -42,6 +42,94 @@ public class DbBackupCoverageCheckTests
         // authgate-kc-prod (fresh valid dump) is clean; appfour-postgres is exited (skipped).
     }
 
+    [Theory]
+    [InlineData("postgres:17", "", "pg_dumpall")]
+    [InlineData("ghcr.io/immich-app/postgres:14-vectorchord0.4.3", "", "pg_dumpall")]
+    [InlineData("percona/percona-distribution-postgresql:16", "", "pg_dumpall")]
+    [InlineData("percona:8.0", "", "mysqldump")]
+    [InlineData("percona/percona-server-mongodb:7.0", "", "mongodump")]
+    [InlineData("ghcr.io/ferretdb/postgres-documentdb:17", "", null)]
+    // Images the owner built: only the data folder tells.
+    [InlineData("my-app-db", "/var/lib/postgresql/data", "pg_dumpall")]
+    [InlineData("my-app-db", "/var/lib/postgresql", "pg_dumpall")] // PostgreSQL 18 moved the volume up
+    [InlineData("my-app-db", "/var/lib/mysql", "mysqldump")]
+    [InlineData("my-app-db", "/data/configdb", "mongodump")]
+    [InlineData("my-ferretdb", "/var/lib/postgresql/data", null)]
+    public void DatabasesAreRecognizedByNameOrDataFolder(string image, string dataFolder, string? dumpMethod)
+    {
+        var container = Db("db", image) with { LiveMounts = [new MountSpec("data", dataFolder, false)] };
+
+        Assert.True(DatabaseContainer.IsDatabase(container));
+        Assert.Equal(dumpMethod, DatabaseContainer.DumpMethod(container));
+    }
+
+    [Theory]
+    [InlineData("prometheuscommunity/postgres-exporter:v0.15.0")]
+    [InlineData("prom/mysqld-exporter")]
+    [InlineData("mongo-express:1.0")]
+    [InlineData("postgrest/postgrest:v12")]
+    [InlineData("supabase/postgres-meta:v0.84")]
+    [InlineData("prodrigestivill/postgres-backup-local:16")]
+    [InlineData("fradelg/mysql-cron-backup")]
+    [InlineData("ghcr.io/ferretdb/ferretdb:2.0")] // the proxy: its data is in another container
+    [InlineData("nginx:1.27")]
+    public void ToolsAroundADatabase_NeedNoDump(string image)
+    {
+        Assert.False(DatabaseContainer.IsDatabase(Db("tool", image)));
+        Assert.Empty(new DbBackupCoverageCheck(Options with { RequireProdNaming = false })
+            .Evaluate(new LabInventory(Now, [Db("tool", image)], [], [])));
+    }
+
+    [Fact]
+    public void TwoEnginesOnOneHost_EachJobAnswersForItsOwn()
+    {
+        // One script dumps both kinds into one folder: one entry per method.
+        var postgres = Options with { RequireProdNaming = false, Folder = "lab55:/dumps" };
+        var check = new DbBackupCoverageCheck(postgres, postgres with { Method = "mysqldump" });
+        BackupArtifact[] Dumped(string name) =>
+        [
+            .. from method in new[] { "pg_dumpall", "mysqldump" }
+               select Dump(name, Now.AddHours(-3), 50000) with { Method = method, Location = $"lab55:/dumps/{name}_20260704.sql.gz" },
+        ];
+
+        Assert.Empty(check.Evaluate(new LabInventory(Now,
+            [Db("app-db", "postgres:17"), Db("proxy-db", "mariadb:11")], [.. Dumped("app-db"), .. Dumped("proxy-db")], [])));
+
+        // Without a job for it, the engine is still a mismatch.
+        var alone = new DbBackupCoverageCheck(postgres);
+        Assert.Equal("db-backup/method-mismatch", Assert.Single(alone.Evaluate(new LabInventory(Now,
+            [Db("proxy-db", "mariadb:11")], Dumped("proxy-db"), []))).RuleId);
+    }
+
+    [Fact]
+    public void TwoJobsForOneHost_EitherDumpCounts_AndAGapIsReportedOnce()
+    {
+        var first = Options with { RequireProdNaming = false, Folder = "lab55:/dumps" };
+        var check = new DbBackupCoverageCheck(first, first with { Folder = "lab55:/dumps/app2" });
+        BackupArtifact At(string folder, string name) =>
+            Dump(name, Now.AddHours(-3), 50000) with { Location = $"{folder}/{name}_20260704.sql.gz" };
+
+        var finding = Assert.Single(check.Evaluate(new LabInventory(Now,
+            [Db("app1", "postgres:17"), Db("app2", "postgres:17"), Db("app3", "postgres:17")],
+            [At("lab55:/dumps", "app1"), At("lab55:/dumps/app2", "app2"), At("lab55:/elsewhere", "app3")], [])));
+
+        Assert.Equal(("db-backup/uncovered", "app3"), (finding.RuleId, finding.Service));
+    }
+
+    [Theory]
+    [InlineData("postgis/postgis:16-3.4")]
+    [InlineData("timescale/timescaledb:latest-pg16")]
+    [InlineData("pgvector/pgvector:pg16")]
+    [InlineData("tensorchord/pgvecto-rs:pg14-v0.2.0")] // Immich shipped this one for years
+    public void PostgresUnderAnotherName_NeedsADumpToo(string image)
+    {
+        var check = new DbBackupCoverageCheck(Options with { RequireProdNaming = false });
+
+        var finding = Assert.Single(check.Evaluate(new LabInventory(Now, [Db("app-db", image)], [], [])));
+        Assert.Equal("db-backup/uncovered", finding.RuleId);
+        Assert.Empty(check.Evaluate(new LabInventory(Now, [Db("app-db", image)], [Dump("app-db", Now.AddHours(-3), 50000)], [])));
+    }
+
     [Fact]
     public void GoldenFile_MariadbJobOnLab98_CleanWhenFreshAndRightMethod()
     {
