@@ -64,8 +64,8 @@ public sealed partial class PlexProvider(ISshProvider ssh)
     /// and a stopped server would read as running. comm is truncated to 15 chars.</summary>
     public static string ProbeCommand(PlexConfig config) =>
         "if grep -qx 'Plex Media Serv' /proc/[0-9]*/comm 2>/dev/null; then echo 'process running'; else echo 'process stopped'; fi; "
-        + $"if [ -f {Quote(config.DatabasePath)} ]; then stat -c 'db %Y %s' {Quote(config.DatabasePath)}; else echo 'db missing'; fi; "
-        + $"if cd {Quote(config.EffectiveBackupDir)} 2>/dev/null && [ -r . ]; then "
+        + $"if [ -f {Shell.Quote(config.DatabasePath)} ]; then stat -c 'db %Y %s' {Shell.Quote(config.DatabasePath)}; else echo 'db missing'; fi; "
+        + $"if cd {Shell.Quote(config.EffectiveBackupDir)} 2>/dev/null && [ -r . ]; then "
         + "for f in com.plexapp.plugins.library*.db-*; do if [ -f \"$f\" ]; then stat -c 'file %Y %s %n' \"$f\"; fi; done; "
         + "else echo 'backupdir unreadable'; fi";
 
@@ -122,8 +122,6 @@ public sealed partial class PlexProvider(ISshProvider ssh)
             Method: "plex-native",
             HasOffsiteCopy: false,
             StoredOn: config.Alias)).ToList();
-
-    public static string Quote(string value) => "'" + value.Replace("'", "'\\''") + "'";
 
     private static DateTimeOffset Epoch(string value, string line) =>
         long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)

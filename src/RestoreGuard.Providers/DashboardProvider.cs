@@ -158,7 +158,7 @@ public sealed class DashboardProvider
     private async Task<(DockerHost host, string? error)> GetDockerContainersAsync(
         string alias, string dockerPath)
     {
-        var cmd = $"{dockerPath} ps --format '{{{{.Names}}}}\\t{{{{.Ports}}}}'";
+        var cmd = $"{Shell.Command(dockerPath)} ps --format '{{{{.Names}}}}\\t{{{{.Ports}}}}'";
         var result = await _ssh.RunAsync(alias, cmd);
 
         var ip = ExtractIpFromAlias(alias);

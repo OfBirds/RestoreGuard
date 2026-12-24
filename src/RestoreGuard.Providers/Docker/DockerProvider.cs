@@ -7,7 +7,7 @@ namespace RestoreGuard.Providers.Docker;
 public sealed record DockerHostConfig(
     [Description(ConfigText.SshDestination + " Needs access to the Docker daemon.")]
     string Alias,
-    [Description("The docker command on that host. Use an absolute path when docker is not in the SSH user's PATH.")]
+    [Description("The docker, podman or nerdctl command on that host. Use the full path when it is not in the SSH user's PATH, and put sudo in front when that user needs it.")]
     string DockerPath = "docker");
 
 /// <summary>
@@ -21,7 +21,7 @@ public sealed class DockerProvider(ISshProvider ssh) : IDockerProvider
 {
     public async Task<IReadOnlyList<Service>> GetServicesAsync(DockerHostConfig host, CancellationToken ct = default)
     {
-        var docker = host.DockerPath;
+        var docker = Shell.Command(host.DockerPath);
         var inspect = await ssh.RunAsync(
             host.Alias,
             $"ids=$({docker} ps -aq); [ -z \"$ids\" ] && echo '[]' || {docker} inspect $ids",
@@ -48,11 +48,11 @@ public sealed class DockerProvider(ISshProvider ssh) : IDockerProvider
         if (c.ComposeWorkingDir is null || c.ComposeConfigFiles is null)
             return null;
 
-        var files = string.Join(" ", c.ComposeConfigFiles.Split(',').Select(f => $"-f {Quote(f)}"));
-        var envFile = c.ComposeEnvironmentFile is null ? "" : $"--env-file {Quote(c.ComposeEnvironmentFile)} ";
+        var files = string.Join(" ", c.ComposeConfigFiles.Split(',').Select(f => $"-f {Shell.Quote(f)}"));
+        var envFile = c.ComposeEnvironmentFile is null ? "" : $"--env-file {Shell.Quote(c.ComposeEnvironmentFile)} ";
         // -p is required: without it compose derives the project name from the directory
         // (e.g. Portainer's "495"), which breaks canonical volume-name resolution.
-        var compose = $"cd {Quote(c.ComposeWorkingDir)} && {host.DockerPath} compose -p {Quote(c.ComposeProject!)} {envFile}{files}";
+        var compose = $"cd {Shell.Quote(c.ComposeWorkingDir)} && {Shell.Command(host.DockerPath)} compose -p {Shell.Quote(c.ComposeProject!)} {envFile}{files}";
 
         var result = await ssh.RunAsync(host.Alias, $"{compose} config --format json", ct);
         if (result.ExitCode != 0)
@@ -77,13 +77,12 @@ public sealed class DockerProvider(ISshProvider ssh) : IDockerProvider
             : config;
     }
 
-    private static string Quote(string s) => "'" + s.Replace("'", "'\\''") + "'";
-
     private static string Truncate(string s) => s.Length <= 300 ? s.Trim() : s[..300].Trim() + "…";
 }
 
 public class ProviderException : Exception
 {
-    public ProviderException(string message) : base(message) { }
-    public ProviderException(string message, Exception innerException) : base(message, innerException) { }
+    // Messages quote the failed command and end up in stored reports.
+    public ProviderException(string message) : base(Shell.Redact(message)) { }
+    public ProviderException(string message, Exception innerException) : base(Shell.Redact(message), innerException) { }
 }

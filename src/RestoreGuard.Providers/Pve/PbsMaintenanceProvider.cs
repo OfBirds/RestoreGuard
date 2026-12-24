@@ -21,7 +21,7 @@ public sealed class PbsMaintenanceProvider(ISshProvider ssh)
     public async Task<DatastoreMaintenance> GetAsync(PbsMaintenanceConfig config, CancellationToken ct = default)
     {
         var gc = await RunAsync(config,
-            $"proxmox-backup-manager garbage-collection status {config.Datastore} --output-format json", ct);
+            $"proxmox-backup-manager garbage-collection status {Shell.Word(config.Datastore)} --output-format json", ct);
         var verify = await RunAsync(config, "proxmox-backup-manager verify-job list --output-format json", ct);
         var sync = await RunAsync(config, "proxmox-backup-manager sync-job list --output-format json", ct);
         // --all is required: without it PBS lists only RUNNING tasks, so a completed
@@ -42,7 +42,7 @@ public sealed class PbsMaintenanceProvider(ISshProvider ssh)
                 // Exit code intentionally ignored: a missing host/<id> dir means
                 // "never backed up", which is the check's finding, not an error.
                 var listing = await ssh.RunAsync(config.ExecAlias,
-                    $"pct exec {config.ContainerId} -- sh -c \"ls -1 '{path}/host/{id}' 2>/dev/null\"", ct);
+                    $"pct exec {config.ContainerId} -- ls -1 {Shell.Quote($"{path}/host/{id}")} 2>/dev/null", ct);
                 hostBackups.Add(new PbsHostBackup(id, ParseNewestHostSnapshot(listing.StdOut)));
             }
         }

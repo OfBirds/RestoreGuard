@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace RestoreGuard.Providers;
 
@@ -18,11 +19,18 @@ public sealed class SshProvider(CancellationToken shutdownToken = default) : ISs
 
     public async Task<SshResult> RunAsync(string hostAlias, string command, CancellationToken ct = default)
     {
+        // ssh would read a destination like -oProxyCommand=… as an option, and run it HERE.
+        if (Shell.DestinationProblem(hostAlias) is { } problem)
+            return new SshResult(-1, "", $"The SSH destination {problem}");
+
         var psi = new ProcessStartInfo("ssh")
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            // Windows would decode with the console's code page and garble every ć or 日.
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
             UseShellExecute = false,
         };
         psi.ArgumentList.Add("-o");
@@ -57,7 +65,7 @@ public sealed class SshProvider(CancellationToken shutdownToken = default) : ISs
             var reason = ct.IsCancellationRequested || shutdownToken.IsCancellationRequested
                 ? "canceled (Ctrl+C)"
                 : $"timed out after {CommandTimeout.TotalSeconds:0}s";
-            return new SshResult(-1, "", $"ssh to '{hostAlias}' {reason} (command: {Truncate(command)})");
+            return new SshResult(-1, "", $"ssh to '{hostAlias}' {reason} (command: {Truncate(Shell.Redact(command))})");
         }
 
         return new SshResult(process.ExitCode, await stdOut, await stdErr);

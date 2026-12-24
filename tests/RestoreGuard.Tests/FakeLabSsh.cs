@@ -56,10 +56,10 @@ internal sealed class FakeLabSsh : ISshProvider
         }
 
         // Off-site job probes: a sync log with run markers, and rclone capacity.
-        if (command.StartsWith("tail "))
+        if (command.StartsWith("if test -r "))
             return command.Contains("'/var/log/offsite-sync.log'")
                 ? Ok(Fixtures.Read("pbs-sync-log-tail.txt"))
-                : Fail("tail: cannot open: No such file or directory");
+                : Task.FromResult(new SshResult(2, "", ""));
         if (command.StartsWith("rclone about"))
             return command.Contains("onedrive:")
                 ? Ok("""{"total":5497558138880,"used":3848290697216,"free":1649267441664}""")
@@ -77,10 +77,9 @@ internal sealed class FakeLabSsh : ISshProvider
             return Fail($"cannot open '{command}': dataset does not exist");
         }
 
-        // Docker-binary probe (wizard docker-path question): quoted path after
-        // `command -v` — distinct from the smartctl probe, which is unquoted.
-        if (command.StartsWith("command -v '"))
-            return command.Contains("'docker'") || command.Contains("/usr/bin/docker")
+        // Docker-binary probe (wizard docker-path question).
+        if (command.StartsWith("command -v ") && command.Contains("|| [ -x "))
+            return command.Contains("-v docker ") || command.Contains("-v /usr/bin/docker ")
                 ? Ok("")
                 : Fail("");
 
@@ -117,12 +116,12 @@ internal sealed class FakeLabSsh : ISshProvider
         if (command.Contains("find ")) // any other dump dir doesn't exist
             return Fail("");
 
-        if (command.Contains("/nodes/'pve'/status") || command.Contains("/nodes/pve/status"))
+        if (command.Contains("/nodes/pve/status"))
             return Ok("");
         if (command.Contains("/status"))
             return Fail("no such node");
 
-        if (command.Contains("storage/'pbs-store'/content") || command.Contains("storage/pbs-store/content"))
+        if (command.Contains("storage/pbs-store/content"))
             return Ok("[]");
         if (command.Contains("/content"))
             return Fail("no such storage");

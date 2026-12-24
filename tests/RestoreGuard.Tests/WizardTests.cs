@@ -94,11 +94,28 @@ public class WizardTests : IDisposable
     }
 
     [Fact]
+    public async Task MenuSections_KeepVeleroTurnedOff()
+    {
+        // Leaving veleroNamespace out means "velero", so rewriting the config must not drop the null.
+        File.WriteAllText(ConfigPath,
+            """{ "kubernetesClusters": [{ "name": "k3s", "alias": "pve", "veleroNamespace": null }] }""");
+        static WizardIO Answers(params string[] answers) => new(new StringReader(string.Join('\n', answers)), TextWriter.Null);
+        string? Velero() => Assert.Single(RestoreGuardConfig.Load(ConfigPath).KubernetesClusters!).VeleroNamespace;
+
+        await ReportingWizard.ConfigureAsync(ConfigPath, Answers("n", "n", "n"));
+        Assert.Null(Velero());
+
+        await DashboardRegistrationDriftWizard.ConfigureAsync(ConfigPath, new FakeLabSsh(), Answers("y", "nas", "", "pve", "y"));
+        Assert.NotNull(RestoreGuardConfig.Load(ConfigPath).DashboardDrift);
+        Assert.Null(Velero());
+    }
+
+    [Fact]
     public async Task Wizard_KubernetesBadCommandAndVeleroNamespace_AreRejectedThenSkipped()
     {
         var (ok, output) = await RunWizardAsync(
             "", "n", "n", "n", "n", "n", "", "n", "", // skip existing sections through SMART
-            "y", "pve", "notkubectl", "n", "",                 // bad command, reject, Enter skips this cluster
+            "y", "pve", "k0s kubectl", "n", "",                // bad command, reject, Enter skips this cluster
             "pve", "", "y", "wrong-namespace", "n", "", "y", // retry; Velero rejected and skipped, workloads enabled
             "");                                                      // Kubernetes: done
 
@@ -316,11 +333,11 @@ public class WizardTests : IDisposable
     public async Task DockerPathTypo_Rejected_EmptyFallsBackToPlainDocker()
     {
         var (ok, output) = await RunWizardAsync(
-            "nas", "/opt/nodocker", "n", "",      // bad path -> don't keep -> Enter -> plain docker
+            "nas", "/opt/docker", "n", "",        // bad path -> don't keep -> Enter -> plain docker
             "", "n", "n", "n", "", "");
 
         Assert.True(ok);
-        Assert.Contains("no docker binary at '/opt/nodocker' on nas", output);
+        Assert.Contains("no docker binary at '/opt/docker' on nas", output);
         Assert.Contains("(using plain `docker`)", output);
         Assert.Equal("docker", Assert.Single(RestoreGuardConfig.Load(ConfigPath).DockerHosts).DockerPath);
     }

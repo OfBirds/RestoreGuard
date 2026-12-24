@@ -43,7 +43,7 @@ public class AuditRunnerTests : IDisposable
         _dir.Delete(recursive: true);
     }
 
-    private static async Task<(int Exit, string StdOut, string StdErr)> RunAsync(
+    internal static async Task<(int Exit, string StdOut, string StdErr)> RunAsync(
         RestoreGuardConfig config, string configDir, ISshProvider? ssh = null, bool json = true)
     {
         var stdout = new StringWriter();

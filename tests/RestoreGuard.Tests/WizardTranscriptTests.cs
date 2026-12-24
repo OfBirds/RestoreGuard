@@ -94,7 +94,8 @@ public class WizardTranscriptTests
             ],
             [
                 "badhost", "n", "nas",                       // ssh fails -> don't keep -> retry ok
-                "/opt/nodocker", "n", "",                    // docker path typo -> don't keep -> Enter -> plain docker
+                "/opt/dokcer",                               // not a docker command -> re-asked
+                "/opt/docker", "n", "",                      // nothing at that path -> don't keep -> Enter -> plain docker
                 "",                                          // docker: done
                 "yws",                                       // yes/no typo -> re-asked
                 "y", "pve", "/nonexistent", "n",             // dumps stored on pve; bad path -> don't keep
@@ -115,6 +116,7 @@ public class WizardTranscriptTests
                 "",                                          // zfs: done
                 "y", "pve", "/var/log/nope.log", "n", "",    // offsite: bad log -> don't keep -> job skipped
                 "pve", "/var/log/offsite-sync.log",          // retry with the real log
+                "onedrive",                                  // remote without its colon -> re-asked
                 "badremote:", "n", "",                       // rclone about fails -> skip capacity
                 "", "",                                      // name, hours
                 "",                                          // offsite: done
@@ -132,7 +134,8 @@ public class WizardTranscriptTests
                 "truenas", "n",                              // smart: smartmontools missing -> don't add
                 "nas", "n",                                  // smart: no physical disks -> don't add
                 "hypervisor", "",                            // smart: fine + done
-                "y", "pve", "notkubectl", "n", "",      // bad command -> reject -> skip cluster
+                "y", "pve", "kubectl get pods",              // more than the kubectl command -> re-asked
+                "k0s kubectl", "n", "",                      // not installed there -> reject -> skip cluster
                 "pve", "", "y", "wrong-namespace", "n", "", // retry; bad Velero namespace -> skip it
                 "y", "",                                    // workload checks + Kubernetes done
                 "y", "offsite", "https://s3.example.com/invalid", "https://s3.example.com",
