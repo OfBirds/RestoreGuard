@@ -99,7 +99,7 @@ public static partial class Discover
             hosts,
             items,
             excluded,
-        }, InteractiveMode.WizardJson));
+        }, InteractiveMode.StdoutJson));
 
     private static void Render(IReadOnlyList<DiscoveredHost> hosts, DiscoverCoverage coverage)
     {
@@ -125,7 +125,7 @@ public static partial class Discover
         {
             Console.WriteLine();
             Console.WriteLine("Entries for the config. Take only what the owner wants watched, then run `restoreguard doctor`:");
-            Console.WriteLine(coverage.Additions.ToJsonString(InteractiveMode.WizardJson));
+            Console.WriteLine(coverage.Additions.ToJsonString(InteractiveMode.StdoutJson));
         }
 
         void List(string title, string which)

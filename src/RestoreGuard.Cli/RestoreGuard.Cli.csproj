@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="RestoreGuard.Tests" />
+    <EmbeddedResource Include="Guide.md" LogicalName="Guide.md" />
   </ItemGroup>
 
   <PropertyGroup>

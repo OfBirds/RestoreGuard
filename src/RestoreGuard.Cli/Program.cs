@@ -1,6 +1,16 @@
 using System.Reflection;
+using System.Text;
 using RestoreGuard.Cli;
 using RestoreGuard.Providers;
+
+// Windows consoles start with an old code page that lacks most letters. Redirected output
+// keeps it, because the program that reads it (PowerShell, for one) expects it.
+if (OperatingSystem.IsWindows() && !Console.IsOutputRedirected)
+{
+    var before = Console.OutputEncoding;
+    Console.OutputEncoding = Encoding.UTF8;
+    AppDomain.CurrentDomain.ProcessExit += (_, _) => Console.OutputEncoding = before;
+}
 
 var parsed = CliArgs.Parse(args);
 if (parsed.Error is not null)
@@ -37,6 +47,12 @@ if (parsed.Command == "version")
 {
     Console.WriteLine(Program.FormatVersion(typeof(Program).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion));
+    return 0;
+}
+
+if (parsed.Command == "guide")
+{
+    Console.WriteLine(Program.Guide());
     return 0;
 }
 
@@ -87,6 +103,13 @@ public partial class Program
         return $"RestoreGuard {info[..plus]} ({commit[..Math.Min(7, commit.Length)]})";
     }
 
+    /// <summary>Guide.md. It is built in, so it always fits the installed version.</summary>
+    internal static string Guide()
+    {
+        using var reader = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream("Guide.md")!);
+        return reader.ReadToEnd().TrimEnd();
+    }
+
     public static void PrintUsage()
     {
         Console.WriteLine("""
@@ -106,6 +129,8 @@ public partial class Program
               restoreguard schema [name]      print the JSON Schema of a config file, with
                                               every setting described. name: config
                                               (default), reporting or suppressions
+              restoreguard guide              print how to set this up for someone else,
+                                              step by step: for an agent or a colleague
               restoreguard help               show this help
               restoreguard --version          print the version (and build commit)
 

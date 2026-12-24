@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the config check. It also works without a config, as a first step, and with
   `--json`. What `trueNas.excludeDatasets` lists is neither searched nor named,
   also where another machine mounts it.
+- **`restoreguard guide` tells an agent, or a colleague, how to set this up for you:**
+  what to ask you, the steps, and what only you decide. Limits, exclusions and
+  suppressions are never to be touched just to get a green report. `restoreguard` is
+  the only command it needs, so it needs no shell on your machines.
 - `restoreguard schema [config|reporting|suppressions]` prints the JSON Schema of
   a config file, with every setting described. It is built from the types the
   installed version reads, so the two always match. A `"$schema"` key is allowed

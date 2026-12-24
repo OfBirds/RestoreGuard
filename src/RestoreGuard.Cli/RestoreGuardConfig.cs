@@ -114,7 +114,7 @@ public sealed record RestoreGuardConfig(
     {
         if (!File.Exists(path))
         {
-            errors.Add($"Config not found: {path} (run bare `restoreguard` for guided setup, or pass -c <path>).");
+            errors.Add($"Config not found: {path} (run bare `restoreguard` for guided setup, `restoreguard guide` to set it up by other means, or pass -c <path>).");
             return null;
         }
 

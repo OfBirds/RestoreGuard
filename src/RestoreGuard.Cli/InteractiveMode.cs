@@ -23,6 +23,7 @@ public static class InteractiveMode
         if (io is null && Console.IsInputRedirected)
         {
             // No TTY (cron, pipes): interactive mode would hang — behave like help.
+            Console.Error.WriteLine("The guided setup needs a terminal. `restoreguard guide` says how to set this up without one.");
             Program.PrintUsage();
             return 2;
         }
@@ -44,7 +45,7 @@ public static class InteractiveMode
     {
         if (io is null && Console.IsInputRedirected)
         {
-            Console.Error.WriteLine("init is interactive and needs a terminal.");
+            Console.Error.WriteLine("init is interactive and needs a terminal. `restoreguard guide` says how to set this up without one.");
             return false;
         }
         io ??= WizardIO.RealConsole;
@@ -961,6 +962,10 @@ public static class InteractiveMode
         // name readable instead of escaping it to a \u sequence.
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
+
+    /// <summary>The same for stdout. All but ASCII is escaped, because redirected output
+    /// loses other letters on Windows, and a path would be wrong without them.</summary>
+    internal static readonly JsonSerializerOptions StdoutJson = new(WizardJson) { Encoder = null };
 
     /// <summary>Preserves explicit Kubernetes `veleroNamespace: null`: omitting it
     /// has a different meaning (the record's default is `velero`). The general wizard
