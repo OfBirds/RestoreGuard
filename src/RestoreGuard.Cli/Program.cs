@@ -52,6 +52,9 @@ if (parsed.Command == "interactive")
 if (parsed.Command == "init")
     return await InteractiveMode.RunSetupAsync(parsed.ConfigPath, ssh) ? 0 : 2;
 
+if (parsed.Command == "discover")
+    return await Discover.RunAsync(parsed, ssh);
+
 var errors = new List<string>();
 var config = RestoreGuardConfig.Load(parsed.ConfigPath, errors);
 if (config is null)
@@ -95,6 +98,9 @@ public partial class Program
               restoreguard audit [options]    run the audit
               restoreguard doctor [options]   preflight: verify every configured
                                               requirement, host by host
+              restoreguard discover [hosts]   look at machines and list what the config
+                                              does not cover, with entries to add
+                                              (no hosts: every machine in the config)
               restoreguard init [options]     redo the guided setup (existing config
                                               is backed up to <name>.bak)
               restoreguard schema [name]      print the JSON Schema of a config file, with
@@ -107,7 +113,7 @@ public partial class Program
               -c, --config <path>   config file (default: ./restoreguard.json — see
                                     restoreguard.sample.json for an annotated template)
               --json                machine-readable JSON on stdout instead of the
-                                    console report (audit, doctor)
+                                    console report (audit, doctor, discover)
 
             Every audit also delivers its JSON report to the configured destinations
             (config "reporting" section: folder, S3-compatible storage, MongoDB — any
@@ -115,9 +121,11 @@ public partial class Program
             configured it goes to the per-user reports folder.
 
             Exit codes:
-              0  no RED findings (doctor: all requirements satisfied)
+              0  no RED findings (doctor: all requirements satisfied;
+                 discover: every machine could be read, gaps or not)
               1  at least one RED finding, discovery was partial (a provider failed),
                  or the report could not be delivered to a configured destination
+                 (discover: something could not be read)
               2  config problem, unknown argument, or failed preflight
             """);
     }

@@ -75,6 +75,10 @@ infrastructure *actually is*, and prints a RED/YELLOW/GREEN report per service:
 - **Suppression hygiene** — accepted-risk entries are first-class and fail loud:
   expired or dead suppressions become findings themselves, never silent.
 
+What the config leaves out, no check sees. `restoreguard discover` looks at the
+machines and lists it: databases, guests, volume claims, datasets, backup folders and
+jobs that no section covers yet, with the config entries to add.
+
 Everything is **read-only**: no state is written to any audited host. There is no
 AI in the audit path — the engine is deterministic plumbing, and any AI-assisted
 presentation will only ever consume the finished report, optionally and
@@ -122,6 +126,10 @@ have. You need:
 | `dashboardDrift` | `kubectl get configmap` on the k3s node, `docker ps` on each Docker host | read access to the `homepage` namespace; Docker daemon access |
 | `smartHosts` | `smartctl -H` | root (raw device access); smartmontools installed |
 
+`restoreguard discover` uses the same access. It works best as root: without it, other
+users' jobs and folders stay hidden, and it says so. On a Proxmox host it also looks
+inside the running containers.
+
 Targets are assumed Linux-ish with standard tools (GNU `find`, `awk`, `tail`).
 Config values are quoted in every remote command, and values that could change what
 a command does are refused.
@@ -162,6 +170,8 @@ Then, from any directory:
 ```sh
 restoreguard             # first run: guided setup wizard writes restoreguard.json;
                          # after that: a small interactive menu (audit/doctor/json)
+restoreguard discover nas root@192.0.2.10   # what is on these machines, and the entries to add
+restoreguard discover    # what the machines in the config have that it does not cover
 restoreguard doctor      # preflight: verifies every configured requirement per host
 restoreguard audit       # the audit: colored RED/YELLOW/GREEN report
 restoreguard audit --json   # stable machine-readable report on stdout

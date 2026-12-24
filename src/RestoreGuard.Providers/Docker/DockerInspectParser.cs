@@ -24,6 +24,10 @@ public sealed record LiveMount(string Type, string? Name, string? Source, string
 
 public static class DockerInspectParser
 {
+    /// <summary>What <see cref="DockerProvider.InspectCommand"/> prints: one container per line.</summary>
+    public static IReadOnlyList<InspectedContainer> ParseLines(string output) =>
+        Parse($"[{string.Join(',', output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))}]");
+
     public static IReadOnlyList<InspectedContainer> Parse(string json)
     {
         using var doc = JsonDocument.Parse(json);

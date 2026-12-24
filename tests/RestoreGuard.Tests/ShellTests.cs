@@ -168,7 +168,7 @@ public class RemoteCommandTests : IDisposable
     public void Dispose() => _dir.Delete(recursive: true);
 
     // Shows up outside the quotes if the value gets none, single ones or double ones.
-    private static string Hostile(string id) => $"<{id}> ' <{id}> \" & <{id}> ; $(<{id}>) `<{id}>` \\";
+    internal static string Hostile(string id) => $"<{id}> ' <{id}> \" & <{id}> ; $(<{id}>) `<{id}>` \\";
 
     [Fact]
     public async Task EveryValueStaysInItsQuotes_AndIsRefusedAsAnOption()
@@ -188,6 +188,7 @@ public class RemoteCommandTests : IDisposable
         Assert.All(calls, call => Assert.DoesNotMatch("<[^>]+>", Interpreted(call.Command)));
         Assert.Contains(calls, call => call.Command.Contains("<label>") && call.Command.Contains("compose")); // the host's own values took part
         Assert.Contains(calls, call => call.Command.Contains("<archive>"));
+        Assert.Equal(calls.Select(c => c.Host).Distinct().Order(), config.SshDestinations().Order()); // `discover` looks at these
         Assert.Contains(calls, call => call.Command.Contains("<datastore path>"));
 
         // A new setting has to show up in one of these two lists.
@@ -211,6 +212,30 @@ public class RemoteCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Discover_KeepsWhatAHostAnswersInItsQuotes()
+    {
+        var ssh = new HostileAnswers();
+        await AuditRunnerTests.CaptureAsync(() => Discover.RunAsync(new ParsedArgs("discover", "none.json", Json: true, Hosts: ["host"]), ssh));
+        Assert.All(ssh.Commands, c => Assert.DoesNotMatch("<[^>]+>", Interpreted(c)));
+        Assert.Contains(ssh.Commands, c => c.Contains("<mount>")); // a folder to search
+        // What a host names as its docker or kubectl runs only if the config would accept it too.
+        Assert.DoesNotContain(ssh.Commands, c => c.Contains("<docker>") || c.Contains("<kubectl>") || c.Contains("<k3s>"));
+    }
+
+    private sealed class HostileAnswers : ISshProvider
+    {
+        public List<string> Commands { get; } = [];
+
+        public Task<SshResult> RunAsync(string hostAlias, string command, CancellationToken ct = default)
+        {
+            lock (Commands)
+                Commands.Add(command);
+            return Task.FromResult(new SshResult(0, string.Join('\n', $"name\t{Hostile("name")}", "tool\tpvesh", $"docker\t{Hostile("docker")}",
+                $"kubectl\t{Hostile("kubectl")}", $"mount\text4\t/dev/sda1\t/{Hostile("mount")}", $"guest\t101\t1\tk3s {Hostile("k3s").Replace(' ', '_')}"), ""));
+        }
+    }
+
+    [Fact]
     public void Interpreted_SeesWhatAShellWouldRun()
     {
         Assert.Equal("ls  > /dev/null", Interpreted("ls 'a b' > /dev/null"));
@@ -220,7 +245,7 @@ public class RemoteCommandTests : IDisposable
     }
 
     /// <summary>A command line without its single-quoted parts.</summary>
-    private static string Interpreted(string command)
+    internal static string Interpreted(string command)
     {
         var rest = new StringBuilder();
         var inDoubleQuotes = new Stack<bool>([false]);
@@ -315,18 +340,15 @@ public class RemoteCommandTests : IDisposable
             lock (Calls)
                 Calls.Add((hostAlias, command));
             object? answer =
-                command.Contains("inspect $ids") ? new[]
+                command.Contains("ps -aq") ? new
                 {
-                    new
+                    Name = "/app",
+                    State = new { Status = "running" },
+                    Config = new
                     {
-                        Name = "/app",
-                        State = new { Status = "running" },
-                        Config = new
-                        {
-                            Image = "app",
-                            Labels = new[] { "project", "service", "project.working_dir", "project.config_files", "project.environment_file" }
-                                .ToDictionary(l => "com.docker.compose." + l, _ => Hostile("label")),
-                        },
+                        Image = "app",
+                        Labels = new[] { "project", "service", "project.working_dir", "project.config_files", "project.environment_file" }
+                            .ToDictionary(l => "com.docker.compose." + l, _ => Hostile("label")),
                     },
                 }
                 : command.Contains("datastore list") ? new[] { new { name = datastore, path = Hostile("datastore path") } }

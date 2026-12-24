@@ -43,8 +43,10 @@ public static class ReportRenderer
         }
 
         Console.WriteLine();
-        WriteSeverity(report.Overall);
-        Console.WriteLine($" Overall: {report.Overall}");
+        // Nothing bad found in what could be read is not the same as healthy.
+        var failed = coverage.Probes.Count(p => !p.Ok);
+        WriteSeverity(failed > 0 && report.Overall == Severity.Green ? Severity.Yellow : report.Overall);
+        Console.WriteLine($" Overall: {report.Overall}{(failed > 0 ? $", but {failed} of {coverage.Probes.Count} probes failed, so this is not the whole picture" : "")}");
     }
 
     /// <summary>

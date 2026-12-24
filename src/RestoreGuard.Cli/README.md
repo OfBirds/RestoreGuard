@@ -22,6 +22,7 @@ Other options (self-contained binaries, `.deb`, Docker on GHCR) are on the
 
 ```sh
 restoreguard              # first run: guided setup wizard; then an interactive menu
+restoreguard discover     # what your machines have that the config does not cover
 restoreguard doctor       # preflight: verify every configured requirement per host
 restoreguard audit        # the audit: colored RED/YELLOW/GREEN report
 restoreguard audit --json # stable machine-readable report on stdout

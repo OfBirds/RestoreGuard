@@ -6,6 +6,9 @@ CI job plus the exit codes and `--json` cover the "audit me every night" case.
 
 == Exit codes
 
+For `restoreguard audit`. `doctor` and xref:discover.adoc[`discover`] have their own,
+with the same idea: anything but `0` needs a look.
+
 [cols="1,4"]
 |===
 | `0` | all green/yellow — nothing restore-threatening

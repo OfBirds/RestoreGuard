@@ -1,0 +1,149 @@
+= What is not covered yet: `discover`
+
+An audit judges what the config names, and nothing else. A database that nobody
+added is not in the report, and the report stays green.
+
+`restoreguard discover` closes that gap. It looks at your machines, lists what
+is there (databases, guests, volume claims, datasets, folders with backup files,
+backup jobs) and says what the config does not cover. For most of it you get the
+config entry to add.
+
+[source,shell]
+----
+restoreguard discover                       # every machine in the config
+restoreguard discover root@192.0.2.10 nas   # just these, with or without a config
+----
+
+It writes nothing, neither on a machine nor into the config. What deserves a
+check is your decision: copy the entries you want, then run
+`restoreguard doctor`.
+
+== Reading the result
+
+*NOT COVERED*:: An audit with this config does not judge it. Below, you find one
+block with all suggested entries. Each of them has passed the config check. Age
+limits are the defaults, which fit nightly jobs: change them for a job that runs
+less often.
+*CAN'T TELL*:: Things a program can't decide. Does this cron job write one of the
+folders above? May that stopped guest go? Was a machine looked at under another name?
+*Covered*:: Only counted. The JSON output lists them too.
+
+Leave the machines out to check an existing config for gaps. When you name some,
+only those are looked at, and an entry for another machine may already cover what
+you see.
+
+== What it finds
+
+[cols="2,4,2"]
+|===
+| Kind | What | Config section
+
+| `docker-host`, `database` | Docker hosts, and containers that are databases | `dockerHosts`, `logicalDbBackups`
+| `dump-folder` | A folder with dumps of databases that run here | `logicalDbBackups`
+| `archive-folder` | A folder with other archives, or with copies of dumps | `fileBackups`
+| `restic-repository`, `borg-repository`, `kopia-repository`, `snapper-config`, `home-assistant` | What those tools keep. For restic and borg you add the path of the password file yourself | `fileBackups`
+| `sqlite-folder` | A folder with copies of SQLite databases | `sqliteBackupDirs`
+| `pve-node`, `guest`, `backup-storage`, `vzdump-job` | A Proxmox node, its guests, where backups go, and which job makes them | `pveNodes`
+| `pbs-datastore`, `host-backup` | A Proxmox Backup Server in a container, and machines that back up straight to it | `pbsMaintenance`
+| `truenas`, `cloud-sync-task` | A TrueNAS and its cloud-sync tasks | `trueNas`
+| `dataset` | A ZFS dataset | `trueNas`, elsewhere `zfsReplications`
+| `offsite-log`, `rclone-remote` | The log of a sync script, and the remotes rclone knows | `offsiteJobs`
+| `disks` | Physical disks | `smartHosts`
+| `kubernetes-cluster`, `volume-claim` | A cluster and the claims in it | `kubernetesClusters`
+| `plex`, `homepage` | A Plex server, a Homepage dashboard | `plex`, `dashboardDrift`
+| `cloud-pull-task`, `replication-task`, `rsync-task` | Other tasks on a TrueNAS | none: no check exists
+| `scheduled-job` | Cron jobs, timers and containers that look like a backup | none: compare it with the folders
+| `backup-folder` | Folders named like a backup in which nothing was recognized | none
+| `machine` | Guests and cluster nodes that showed up but were not looked at | none: look at them too
+|===
+
+== What it can't see
+
+* *S3 buckets.* Nothing on a machine says for certain which ones you have. Add
+  them to `objectStorageBuckets` yourself.
+* *What the SSH user can't read.* Without root, other users' jobs and folders
+  stay hidden. The output says so for each machine.
+* *Backup folders with another name.* It searches for folders with `backup`,
+  `dump`, `restic` or `borg` in their name, four levels deep on local disks and two
+  on network shares.
+* *Machines nobody named.* It points at guests and cluster nodes it comes across,
+  and that is all. Your network is not scanned.
+
+== What it does on your machines
+
+* It runs the same fixed, read-only commands everywhere, over the SSH access you
+  already have. What a machine answers can't add one. At most it names the path of
+  its `kubectl`, and that is checked like a path in the config.
+* It brings back names, paths, sizes, dates, counts and single settings, such as the
+  server behind a Proxmox storage. The contents of your files, environment variables,
+  credentials and the text of cron lines stay where they are.
+* On a Proxmox host it also looks inside the running containers (`pct exec`) and
+  asks the guest agent of each VM for its addresses.
+* On a TrueNAS it reads settings only. No folder there is searched.
+
+[IMPORTANT]
+====
+*Something is off limits? Say so first.* What you list in
+`trueNas.excludeDatasets` is neither searched nor named: not on the NAS, and not
+on machines that mount one of its shares. A config with nothing else in it is enough:
+
+[source,json]
+----
+{ "trueNas": { "alias": "nas", "excludeDatasets": ["tank/private"] } }
+----
+====
+
+== JSON output and exit codes
+
+`restoreguard discover --json` prints one document on stdout. Changes to it are
+additive only.
+
+[source,json]
+----
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-07-05T03:00:12+00:00",
+  "ok": true,
+  "configErrors": [],
+  "hosts": [
+    { "host": "mydockerhost", "hostname": "docker1", "os": "Debian GNU/Linux 12 (bookworm)",
+      "ok": true, "problems": [], "notes": [] }
+  ],
+  "items": [
+    {
+      "kind": "sqlite-folder",
+      "host": "mydockerhost",
+      "name": "/var/backups/vaultwarden",
+      "detail": "Holds copies of SQLite databases.",
+      "section": "sqliteBackupDirs",
+      "covered": "no",
+      "suggest": { "name": "docker1-vaultwarden", "alias": "mydockerhost", "path": "/var/backups/vaultwarden" }
+    }
+  ],
+  "excluded": 0
+}
+----
+
+* `covered` is `yes`, `no` or `unknown`: the three groups above.
+* `suggest` is one entry for `section`: an element of its list, or the whole section
+  for `trueNas`, `pbsMaintenance`, `plex` and `dashboardDrift`. It is missing when
+  there is a question to answer first, or when another entry already covers the
+  item. `detail` says which.
+* `section` is missing when no check exists for such a thing.
+* `problems` are holes in the picture: something could not be read. `notes` are
+  limits that were expected.
+* `excluded` counts what was left out because of `excludeDatasets`.
+
+[cols="1,4"]
+|===
+| `0` | Every machine could be read. There may still be gaps in the config
+| `1` | A machine, or a part of one, could not be read, so the list is incomplete
+| `2` | Config problem, or no machine to look at
+|===
+
+A new container is easy to forget. A weekly run shows it:
+
+[source,shell]
+----
+restoreguard discover --json | jq -r '.items[] | select(.covered == "no") | "\(.host) \(.kind) \(.name)"'
+----

@@ -47,7 +47,7 @@ public sealed class TrueNasProvider(ISshProvider ssh)
                 LastScrubOrGc: pool.LastScrub));
         }
 
-        foreach (var ds in datasets.Where(d => d.Id.Contains('/') && !IsExcluded(d.Id, config)))
+        foreach (var ds in datasets.Where(d => d.Id.Contains('/') && !IsExcluded(d.Id, config.ExcludeDatasets)))
         {
             storage.Add(new StorageTarget(
                 Name: ds.Id,
@@ -60,7 +60,7 @@ public sealed class TrueNasProvider(ISshProvider ssh)
 
         foreach (var (dataset, (latest, name)) in snapshots)
         {
-            if (IsExcluded(dataset, config))
+            if (IsExcluded(dataset, config.ExcludeDatasets))
                 continue;
             artifacts.Add(new BackupArtifact(
                 Tier: BackupTier.ZfsSnapshot,
@@ -76,7 +76,7 @@ public sealed class TrueNasProvider(ISshProvider ssh)
         foreach (var task in syncTasks.Where(t => t.Direction == "PUSH"))
         {
             var source = task.Path.StartsWith("/mnt/", StringComparison.Ordinal) ? task.Path[5..] : task.Path;
-            if (IsExcluded(source, config))
+            if (IsExcluded(source, config.ExcludeDatasets))
                 continue;
             artifacts.Add(new BackupArtifact(
                 Tier: BackupTier.CloudSync,
@@ -95,8 +95,8 @@ public sealed class TrueNasProvider(ISshProvider ssh)
         return new TrueNasInventory(storage, artifacts);
     }
 
-    private static bool IsExcluded(string dataset, TrueNasConfig config) =>
-        config.ExcludeDatasets.Any(ex =>
+    public static bool IsExcluded(string dataset, IReadOnlyList<string> excluded) =>
+        excluded.Any(ex =>
             dataset.Equals(ex, StringComparison.Ordinal)
             || dataset.StartsWith(ex + "/", StringComparison.Ordinal));
 
