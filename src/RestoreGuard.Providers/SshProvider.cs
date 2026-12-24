@@ -46,7 +46,7 @@ public sealed class SshProvider(CancellationToken shutdownToken = default) : ISs
             .Concat(settings["proxyjump"]).Concat(settings["proxycommand"]));
     }
 
-    private static async Task<string> AddressAsync(string name, CancellationToken ct)
+    internal static async Task<string> AddressAsync(string name, CancellationToken ct)
     {
         try
         {

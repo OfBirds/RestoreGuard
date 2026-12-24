@@ -1,5 +1,8 @@
 using RestoreGuard.Core;
 using RestoreGuard.Core.Model;
+using RestoreGuard.Providers;
+using RestoreGuard.Providers.Dashboard;
+using RestoreGuard.Providers.Docker;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -361,5 +364,48 @@ public class DashboardRegistrationDriftCheckTests
 
         // Assert
         Assert.Empty(findings); // At least one port matches
+    }
+
+    [Theory]
+    [InlineData("http://192.168.1.99:8080", null, 0)]
+    [InlineData("http://MyServer:8080", null, 0)]
+    [InlineData("http://docker.lan:8080", "192.168.1.99", 0)]
+    [InlineData("http://192.168.1.98:8080", null, 1)]
+    [InlineData("http://docker.lan:8080", "192.168.1.98", 1)]
+    public void HostGivenAsAlias_IsFoundByAliasAndAddress(string tile, string? lookedUp, int findings)
+    {
+        var inventory = CreateInventory(
+            services: [new DashboardService { Name = "some tile", Url = tile, Address = lookedUp }],
+            hosts: [CreateHost("myserver", CreateContainer("webapp", CreatePort(8080, 80))) with { Address = "192.168.1.99" }]);
+
+        Assert.Equal(findings, new DashboardRegistrationDriftCheck().Evaluate(inventory).Count());
+    }
+
+    private sealed class AliasOfThisMachine : ISshProvider
+    {
+        public Task<string> ResolveAsync(string destination, CancellationToken ct = default) => Task.FromResult("127.0.0.1 22");
+
+        public Task<SshResult> RunAsync(string hostAlias, string command, CancellationToken ct = default) =>
+            Task.FromResult(new SshResult(0, command == DashboardProvider.ReadServices
+                ? """
+                - Apps:
+                    - By address:
+                        href: http://127.0.0.1:8001
+                    - By name:
+                        href: http://localhost:8002
+                    - Through a proxy:
+                        href: https://localhost/app
+                """
+                : "by-address\t0.0.0.0:8001->80/tcp\nby-name\t0.0.0.0:8002->80/tcp\nthe-proxy\t0.0.0.0:443->443/tcp\n", ""));
+    }
+
+    [Fact]
+    public async Task Provider_LooksUpAliasesAndNames_ButNotThoseOfAProxy()
+    {
+        var probe = await new DashboardProvider(new AliasOfThisMachine()).GetProbeAsync("cluster", [new DockerHostConfig("myserver")]);
+
+        Assert.Null(probe.Error);
+        var finding = Assert.Single(new DashboardRegistrationDriftCheck().Evaluate(CreateInventory() with { Dashboard = probe.Dashboard, Hosts = probe.Hosts }));
+        Assert.Equal("myserver/the-proxy", finding.Service); // the key suppressions use stays the alias
     }
 }

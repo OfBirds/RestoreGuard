@@ -32,4 +32,15 @@ public class SmartProviderTests
         Assert.Equal("FAILED", Assert.Single(disks, d => d.Name == "smart /dev/sda").Health);
         Assert.Equal("UNKNOWN", Assert.Single(disks, d => d.Name == "smart /dev/sdb").Health);
     }
+
+    [Theory]
+    [InlineData(2, "FAILED (temperature out of range)")]
+    [InlineData(5, "FAILED (spare area almost used up, too many media or internal errors)")]
+    [InlineData(64, "FAILED")] // reserved in the specification
+    public void FailedNvmeDrive_SaysWhy(int warning, string health) =>
+        Assert.Equal(health, Assert.Single(SmartProvider.Parse(
+            $$"""
+            ===DEV /dev/nvme0
+            {"smart_status": {"passed": false, "nvme": {"value": {{warning}} } } }
+            """, "myserver")).Health);
 }

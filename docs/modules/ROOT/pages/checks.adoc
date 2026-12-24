@@ -228,7 +228,7 @@ YELLOW, not a false green.
 
 [cols="2,1,4"]
 |===
-| `storage/unhealthy` | RED | a pool/datastore is not healthy (e.g. DEGRADED) or a disk fails SMART
+| `storage/unhealthy` | RED | a pool/datastore is not healthy (e.g. DEGRADED) or a disk fails SMART. For NVMe drives the evidence says why: one that is only too hot needs cooling, not replacing
 | `storage/capacity-critical` | RED | usage above the critical threshold — backups may already be silently rejected
 | `storage/capacity-warn` | YELLOW | usage above the warning threshold
 | `storage/scrub-overdue` | YELLOW | last ZFS scrub is too old

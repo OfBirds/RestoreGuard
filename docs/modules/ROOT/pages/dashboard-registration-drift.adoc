@@ -17,9 +17,12 @@ it. This check catches that gap before it becomes invisible technical debt.
 | Code | Severity | Suppression key | Description
 | `dashboard-registration-drift/unreachable` | Red | `dashboard-registry`
 | The Homepage ConfigMap is unreachable — the check cannot verify registrations.
-| `dashboard-registration-drift/unregistered` | Yellow | `<host-ip>/<container-name>`
+| `dashboard-registration-drift/unregistered` | Yellow | `<host>/<container-name>`
 | A container publishes ports but is not registered in the dashboard.
 |===
+
+`<host>` is the entry in `dashboardHostAliases` without the login: `nas` for `nas`,
+`192.168.1.10` for `root@192.168.1.10`.
 
 == Detection logic
 
@@ -29,7 +32,9 @@ it. This check catches that gap before it becomes invisible technical debt.
   Docker host.
 . Each container is matched against the dashboard's service list:
 * Exact name match (case-insensitive) against the service name.
-* Host:port match via URI parsing against the service URL (not substring).
+* Host:port match via URI parsing against the service URL (not substring). The host
+  may be the one from the config, the address its SSH alias leads to, or, in a URL
+  with a port, another name for that address.
 * Default port handling: a service URL without an explicit port uses the
   scheme default (HTTP 80, HTTPS 443), and the container must occupy that
   port on the *host* side.
@@ -43,4 +48,7 @@ hosts so you can see what is registered right now.
 Containers that are intentionally off the dashboard (infrastructure sidecars,
 exporters, etc.) can be added to the suppressions file via the wizard or by
 hand with a `dashboard-registration-drift/unregistered` entry keyed to
-`<host-ip>/<container-name>`.
+`<host>/<container-name>`.
+
+A service behind a reverse proxy has no port in its URL, and nothing in that URL says
+which container answers. Give such a tile a `container:` with the container's name.

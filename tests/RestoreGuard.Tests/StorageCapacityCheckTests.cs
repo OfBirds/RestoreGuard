@@ -44,6 +44,15 @@ public class StorageCapacityCheckTests
         Assert.Empty(Check.Evaluate(With(Storage(1000, 640, health: "ONLINE"))));
 
     [Fact]
+    public void HotDrive_IsRedButNotCalledDying()
+    {
+        var finding = Assert.Single(Check.Evaluate(With(Storage(0, 0, health: "FAILED (temperature out of range)"))));
+        Assert.Equal(("storage/unhealthy", Severity.Red), (finding.RuleId, finding.Severity));
+        Assert.Contains("temperature out of range", finding.Evidence);
+        Assert.Contains("cooling, not replacing", finding.SuggestedAction);
+    }
+
+    [Fact]
     public void DegradedPoolIsRed()
     {
         var finding = Assert.Single(Check.Evaluate(With(Storage(1000, 640, health: "DEGRADED"))));

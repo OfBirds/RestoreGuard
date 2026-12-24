@@ -18,7 +18,10 @@ public sealed record RunningContainer
 /// <summary>A Docker host that runs containers.</summary>
 public sealed record DockerHost
 {
+    /// <summary>The host as the config has it, without the login. Often an SSH alias.</summary>
     public string IpAddress { get; init; } = "";
+    /// <summary>The address it leads to: tiles have this where the config has an alias.</summary>
+    public string? Address { get; init; }
     public IReadOnlyList<RunningContainer> Containers { get; init; } = Array.Empty<RunningContainer>();
 }
 
@@ -27,6 +30,8 @@ public sealed record DashboardService
 {
     public string Name { get; init; } = "";
     public string? Url { get; init; }
+    /// <summary>The address behind the name in Url, if that was looked up.</summary>
+    public string? Address { get; init; }
 }
 
 /// <summary>The state of the Homepage dashboard's service registry (ConfigMap).</summary>
