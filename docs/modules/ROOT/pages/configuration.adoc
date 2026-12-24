@@ -5,7 +5,7 @@ from (or pass `-c/--config <path>`). This page explains each section; the
 <<full-sample,complete annotated sample>> at the bottom is a copy-paste
 starting point (it also ships in the repo as `restoreguard.sample.json`).
 
-Four global rules:
+Five global rules:
 
 * *Every section is optional.* A check only runs when its section is present.
   Start with one section and grow. Every report lists the sections you left out,
@@ -15,6 +15,10 @@ Four global rules:
   path and, when it looks like a typo, the setting you probably meant.
 * *Hosts are SSH aliases* from the operator machine's `~/.ssh/config`
   (key-based auth — see xref:getting-started.adoc[Getting started]).
+* *Values are data, not commands.* Whatever goes into a remote command is quoted,
+  and what could still change that command is refused: a dash at the start, a `~`,
+  a backslash or a line break. Write paths in full. The file still deserves care:
+  it decides which machines are read, with which login, and where reports go.
 * *Comments and trailing commas are allowed* in the file, so you can annotate
   your own config.
 
@@ -47,7 +51,8 @@ doesn't cover are marked below — add those by hand from the sample.
 Audits every running container: declared compose bind-mounts/volumes vs. what
 is actually mounted, and whether the container still matches its current
 compose file (stale config). Use an absolute `dockerPath` when docker isn't in
-the SSH user's `PATH`.
+the SSH user's `PATH`. It takes `docker`, `podman` or `nerdctl`, with a folder and
+`sudo` in front if needed (`sudo -n /usr/bin/docker`), and nothing else.
 
 *Host needs:* Docker daemon access (root or the `docker` group), compose
 plugin ≥ 2.17, read access to the compose project directories and env files.
@@ -96,7 +101,12 @@ A list — one entry per dump job you run. Dump files are expected to be named
 Each cluster has a unique `name`, an SSH `alias`, and a non-empty `kubectl`
 command prefix. For K3s in a Proxmox LXC, give the absolute path as in the example:
 `pct exec` runs with a minimal `PATH`, and a bare `k3s` fails with
-`Failed to exec "k3s"`. A PVC counts as backed up through the claim name Velero
+`Failed to exec "k3s"`. The prefix is `kubectl` or a tool's own copy of it
+(`k3s kubectl`, also `k0s`, `microk8s`, `minikube` and `oc`). In front of it you can
+put a folder, `sudo`, `KUBECONFIG=<file>` and an exec into a container
+(`pct exec <id> --`, `docker exec <name>`, `lxc exec <name> --`), behind it
+`--kubeconfig` and `--context`. Anything else is refused.
+A PVC counts as backed up through the claim name Velero
 records on each pod-volume backup, so a pod replaced since the backup does not
 hide it. `veleroNamespace` omitted defaults to `velero`; set it explicitly
 to `null` to disable Velero requirements. `maxBackupAgeHours` must be positive.
@@ -161,7 +171,8 @@ an empty repository or directory is a RED, not a shrug.
 `canaryPath` (restic/borg) opts into the
 xref:checks.adoc#restore-canary[restore canary]:
 a small file that must restore from the latest snapshot on every audit — pick one
-that is always in the backup, like a compose or config file. Per kind:
+that is always in the backup, like a compose or config file. A password inside a
+`repo` URL is hidden in reports and in `doctor` output. Per kind:
 
 [cols="1,2,2"]
 |===
@@ -216,7 +227,10 @@ echo "=== sync finished rc=$? ===" >> "$LOG"
 ----
 
 `rcloneRemote` is optional: set it to also watch the remote's occupancy
-(`rclone about`; skip it for backends that don't support about).
+(`rclone about`; skip it for backends that don't support about). It takes a name
+from that host's `rclone config`, with its colon (`onedrive:`), or a full path.
+Remotes defined on the spot (`:sftp,host=…:`) are refused, because some of their
+options start programs.
 
 *Host needs:* read access to the log; with `rcloneRemote`, the host's rclone
 remote must authenticate.

@@ -23,7 +23,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   absent. The console report prints the second list.
 - `doctor` checks what the `dashboardDrift` section needs.
 
+### Security
+- **A config value can no longer run its own command on a host.** `dockerPath`,
+  `kubectl`, `rcloneRemote` and some names and paths went into the remote command
+  line as they were, often as root. Every value is quoted now, and so are names
+  that come from the hosts themselves.
+- Values that are dangerous even when quoted are refused, by the config check and
+  in guided setup: a leading dash (`find` would read `-delete` as an option), an
+  SSH destination that ssh would take for one, an rclone remote defined on the spot.
+
 ### Changed
+- `dockerPath` takes `docker`, `podman` or `nerdctl`, with a folder and `sudo` in
+  front. `kubectl` takes `kubectl` or `k3s kubectl` (`k0s`, `microk8s`, `minikube`,
+  `oc`), with a folder, `sudo`, `KUBECONFIG=` or an exec into a container in front,
+  and `--kubeconfig` and `--context` behind. `rcloneRemote` takes a name from
+  `rclone config` with its colon, or a full path.
 - **Unknown settings are errors.** A misspelled section (`pveNode`) was ignored:
   its check never ran and the audit stayed green. The config, reporting and
   suppressions files now reject unknown, duplicate, missing and mistyped
@@ -44,6 +58,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   provider error, so the report is partial.
 - Setting up reporting or the dashboard check from the menu keeps an explicit
   `"veleroNamespace": null`. It was dropped, which turned Velero checks back on.
+- `doctor` and guided setup left a lock file in the restic repository. They now
+  use `--no-lock`, as the audit does.
+- A password in a repository URL (`rest:https://user:password@host`) showed up in
+  `doctor` output and, after an error, in the stored report. It is hidden now.
+- Names with letters like `ć` or `日` were garbled when the audit ran on Windows.
+- Guided setup crashed when a Home Assistant VM id that is not a number was kept.
+- Guided setup fetched the last 200 lines of an off-site log. It reads only the
+  marker lines now, as the audit does.
 - The README named the `logicalDbBackups` section `logicalDbBackup`.
 
 ## [0.1.16] - 2026-12-19

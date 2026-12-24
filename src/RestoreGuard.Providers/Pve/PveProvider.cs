@@ -30,7 +30,7 @@ public sealed class PveProvider(ISshProvider ssh)
     public async Task<NodeInventory> GetNodeAsync(PveNodeConfig node, CancellationToken ct = default)
     {
         var resources = await RunJsonAsync(node.Alias, "pvesh get /cluster/resources --output-format json", ct);
-        var storageJson = await RunJsonAsync(node.Alias, $"pvesh get /nodes/{node.Node}/storage --output-format json", ct);
+        var storageJson = await RunJsonAsync(node.Alias, $"pvesh get {Shell.Word($"/nodes/{node.Node}/storage")} --output-format json", ct);
         var storages = PveStorageParser.Parse(storageJson, node.Node);
 
         var snapshots = new List<PbsSnapshot>();
@@ -42,12 +42,15 @@ public sealed class PveProvider(ISshProvider ssh)
                 ? BackupTier.PbsImage
                 : BackupTier.Vzdump;
             var content = await RunJsonAsync(
-                node.Alias, $"pvesh get /nodes/{node.Node}/storage/{name}/content --output-format json", ct);
+                node.Alias, $"{ContentCommand(node.Node, name)} --output-format json", ct);
             snapshots.AddRange(PbsContentParser.Parse(content).Select(s => s with { Tier = tier, Node = node.Node }));
         }
 
         return new NodeInventory(PveResourcesParser.Parse(resources), storages, snapshots);
     }
+
+    public static string ContentCommand(string node, string storage) =>
+        $"pvesh get {Shell.Word($"/nodes/{node}/storage/{storage}/content")}";
 
     /// <summary>Dedups shared storages (the PBS datastore is reported by every node).</summary>
     public static IReadOnlyList<StorageTarget> MergeStorages(IEnumerable<PveStorage> storages)

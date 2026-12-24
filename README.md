@@ -111,10 +111,10 @@ have. You need:
 | `pveNodes` | `pvesh get` (guests, storage, backup content — PBS *and* vzdump dir storages) | root on the PVE node (pvesh) |
 | `fileBackups` |  per kind: `restic snapshots`, `borg list`, `kopia snapshot list`, `snapper list`, `find` over an archive dir, or `qm guest exec … ha backups`; with `canaryPath` also a `dump`/`extract --stdout … \| wc -c` restore drill | restic/borg: repo + password/passphrase file readable on the host; dir: readable path; haos: qemu guest agent enabled in the HA VM, root on its PVE host |
 | `zfsReplications` | `zfs list -H -p -t snapshot` on source (and replica) | `zfs` on PATH; read access (no `zfs send/recv` is ever run) |
-| `offsiteJobs` | `tail` the job's log; optional `rclone about` | read the log; with `rcloneRemote`, the host's remote must authenticate |
+| `offsiteJobs` | `grep` the job's log for its `===` marker lines; optional `rclone about` | read the log; with `rcloneRemote`, the host's remote must authenticate |
 | `sqliteBackupDirs` | recursive `find` for `*-wal`/`*-shm` | read access to the backup folder |
 | `objectStorageBuckets` | signed GET bucket metadata and bounded `ListObjectsV2` metadata pages | bucket credentials; permission to read bucket versioning, Object Lock, and object metadata |
-| `pbsOffsite` *(legacy — prefer `offsiteJobs`)* | `tail` the sync log, `rclone about` | read the log; the host's rclone remote must authenticate |
+| `pbsOffsite` *(legacy — prefer `offsiteJobs`)* | `grep` the sync log for its `===` marker lines, `rclone about` | read the log; the host's rclone remote must authenticate |
 | `pbsMaintenance` | `pct exec <CT> -- proxmox-backup-manager` (GC, verify + sync jobs, datastore list); `ls` of `host/<id>` snapshot dirs for `hostBackups` | root on the PVE host that runs the PBS container |
 | `kubernetesClusters` | read-only `kubectl get` for cluster, workload, Velero, PodVolumeBackup, and CSI snapshot resources | SSH access to the configured `kubectl` prefix; for an LXC prefix, root on the PVE host for `pct exec` |
 | `plex` | one shell probe: process name from `/proc/*/comm`, plus `stat` of the library DB and of Plex's native backups | read access to the Plex data dir |
@@ -123,6 +123,8 @@ have. You need:
 | `smartHosts` | `smartctl -H` | root (raw device access); smartmontools installed |
 
 Targets are assumed Linux-ish with standard tools (GNU `find`, `awk`, `tail`).
+Config values are quoted in every remote command, and values that could change what
+a command does are refused.
 
 ### 3. Install and run
 

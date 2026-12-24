@@ -160,9 +160,9 @@ public class ConfigValidationTests
         }).Validate();
 
         Assert.Contains("plex.alias is empty.", errors);
-        Assert.Contains("plex.dataDir 'var/lib/plex' must be an absolute path.", errors);
+        Assert.Contains("plex.dataDir must be an absolute path.", errors);
         // "" is a half-edit, not a request for the default: say so instead of falling back.
-        Assert.Contains("plex.backupDir '' must be an absolute path (null = Plex's default).", errors);
+        Assert.Contains("plex.backupDir is empty.", errors);
         Assert.Contains("plex.maxBackupAgeDays must be positive.", errors);
         Assert.Contains("plex.dataDir is empty.", (Minimal() with { Plex = new PlexConfig("plex", "") }).Validate());
     }

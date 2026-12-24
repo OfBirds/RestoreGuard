@@ -115,7 +115,7 @@ public static class DashboardRegistrationDriftWizard
         foreach (var host in dockerHosts)
         {
             var dockerResult = await ssh.RunAsync(host.Alias,
-                $"{host.DockerPath} ps --format '{{{{.Names}}}}\\t{{{{.Ports}}}}' 2>/dev/null");
+                $"{Shell.Command(host.DockerPath)} ps --format '{{{{.Names}}}}\\t{{{{.Ports}}}}' 2>/dev/null");
 
             if (dockerResult.ExitCode != 0)
             {

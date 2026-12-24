@@ -44,28 +44,34 @@ public sealed record FileBackupSource(
 /// </summary>
 public sealed class FileBackupProvider(ISshProvider ssh)
 {
+    /// <summary>restic with this source's repository. Without --no-lock even a read
+    /// would write a lock file into the repository.</summary>
+    public static string Restic(FileBackupSource source) =>
+        $"restic -r {Shell.Quote(source.Repo!)} --password-file {Shell.Quote(source.PasswordFile!)} --no-lock";
+
+    /// <summary>borg with this source's passphrase, which stays on the host as it does
+    /// with restic's --password-file. borg splits the variable like a shell would.</summary>
+    public static string Borg(FileBackupSource source) =>
+        $"BORG_PASSCOMMAND={Shell.Quote($"cat {Shell.Word(source.PasswordFile!)}")} borg";
+
     public async Task<IReadOnlyList<BackupArtifact>> GetAsync(FileBackupSource source, CancellationToken ct = default)
     {
         switch (source.Kind)
         {
             case "restic":
             {
-                var json = await RunAsync(source.Alias,
-                    $"restic -r '{source.Repo}' --password-file '{source.PasswordFile}' snapshots --json --no-lock", ct);
+                var json = await RunAsync(source.Alias, $"{Restic(source)} snapshots --json", ct);
                 return ParseResticSnapshots(json, source.Name);
             }
             case "borg":
             {
-                // BORG_PASSCOMMAND keeps the passphrase on the host, like restic's
-                // --password-file — it never crosses the wire.
-                var json = await RunAsync(source.Alias,
-                    $"BORG_PASSCOMMAND='cat {source.PasswordFile}' borg list --json '{source.Repo}'", ct);
+                var json = await RunAsync(source.Alias, $"{Borg(source)} list --json {Shell.Quote(source.Repo!)}", ct);
                 return ParseBorgArchives(json, source.Name);
             }
             case "dir":
             {
                 var listing = await RunAsync(source.Alias,
-                    $"find '{source.Path}' -maxdepth 1 -type f -printf '%f\\t%s\\t%T@\\n'", ct);
+                    $"find {Shell.Quote(source.Path!)} -maxdepth 1 -type f -printf '%f\\t%s\\t%T@\\n'", ct);
                 return ParseDirListing(listing, source.Name, $"{source.Alias}:{source.Path}");
             }
             case "kopia":
@@ -78,7 +84,7 @@ public sealed class FileBackupProvider(ISshProvider ssh)
             case "snapper":
             {
                 var json = await RunAsync(source.Alias,
-                    $"snapper --jsonout -c '{source.SnapperConfig}' list", ct);
+                    $"snapper --jsonout -c {Shell.Quote(source.SnapperConfig!)} list", ct);
                 return ParseSnapperSnapshots(json, source.Name);
             }
             case "haos":
@@ -265,7 +271,7 @@ public sealed class FileBackupProvider(ISshProvider ssh)
             case "restic":
             {
                 var result = await ssh.RunAsync(source.Alias,
-                    $"restic -r '{source.Repo}' --password-file '{source.PasswordFile}' --no-lock dump latest '{canary}' | wc -c", ct);
+                    $"{Restic(source)} dump latest {Shell.Quote(canary)} | wc -c", ct);
                 return ToCanaryResult(source, canary, result);
             }
             case "borg":
@@ -273,11 +279,11 @@ public sealed class FileBackupProvider(ISshProvider ssh)
                 // Borg needs the newest archive's NAME (no 'latest' selector), and
                 // stores paths without the leading slash.
                 var listing = await RunAsync(source.Alias,
-                    $"BORG_PASSCOMMAND='cat {source.PasswordFile}' borg list --json --last 1 '{source.Repo}'", ct);
+                    $"{Borg(source)} list --json --last 1 {Shell.Quote(source.Repo!)}", ct);
                 var archive = ParseBorgLatestArchive(listing)
                     ?? throw new ProviderException($"borg repo '{source.Repo}' has no archives to probe ({source.Name}).");
                 var result = await ssh.RunAsync(source.Alias,
-                    $"BORG_PASSCOMMAND='cat {source.PasswordFile}' borg extract --stdout '{source.Repo}::{archive}' '{canary.TrimStart('/')}' | wc -c", ct);
+                    $"{Borg(source)} extract --stdout {Shell.Quote($"{source.Repo}::{archive}")} {Shell.Quote(canary.TrimStart('/'))} | wc -c", ct);
                 return ToCanaryResult(source, canary, result);
             }
             default:

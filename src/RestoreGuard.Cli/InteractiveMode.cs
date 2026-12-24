@@ -4,6 +4,7 @@ using RestoreGuard.Checks;
 using RestoreGuard.Core.Model;
 using RestoreGuard.Providers;
 using RestoreGuard.Providers.Docker;
+using RestoreGuard.Providers.FileBackups;
 using RestoreGuard.Providers.Plex;
 using RestoreGuard.Providers.Pve;
 using RestoreGuard.Providers.S3;
@@ -170,11 +171,12 @@ public static class InteractiveMode
                 "  path to docker on that host (Enter if plain `docker` works there)", "docker",
                 async p =>
                 {
-                    var r = await ssh.RunAsync(alias, $"command -v {Sh(p)} > /dev/null 2>&1 || [ -x {Sh(p)} ]");
+                    var binary = Shell.Command(p.Split(' ')[^1]); // the word after an optional sudo
+                    var r = await ssh.RunAsync(alias, $"command -v {binary} > /dev/null 2>&1 || [ -x {binary} ]");
                     return r.ExitCode == 0
                         ? (true, "docker binary found")
                         : (false, $"no docker binary at '{p}' on {alias} — check the path (`which docker` there)");
-                });
+                }, Shell.DockerProblem);
             if (dockerPath.Length == 0)
             {
                 dockerPath = "docker"; // skipped after a rejection: fall back to PATH lookup
@@ -207,7 +209,7 @@ public static class InteractiveMode
                 var path = await AskProbedAsync(io, "  folder with the dump files", "/var/backups/db-prod",
                     async p =>
                     {
-                        var r = await ssh.RunAsync(host, $"find {Sh(p)} -maxdepth 1 -name '*.sql.gz' 2>/dev/null | wc -l; [ -d {Sh(p)} ]");
+                        var r = await ssh.RunAsync(host, $"find {Shell.Quote(p)} -maxdepth 1 -name '*.sql.gz' 2>/dev/null | wc -l; [ -d {Shell.Quote(p)} ]");
                         if (r.ExitCode != 0)
                             return (false, "folder not found on the host — check the path");
                         var count = r.StdOut.Trim();
@@ -234,9 +236,8 @@ public static class InteractiveMode
                     string[] covers = [host];
                     while (covers.Length == 0 || covers.Except(aliases).Any())
                     {
-                        covers = Ask(io, "  which Docker host(s) run the databases in these dumps, comma-separated",
-                                string.Join(", ", aliases))
-                            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                        covers = Names(Ask(io, "  which Docker host(s) run the databases in these dumps, comma-separated",
+                            string.Join(", ", aliases)));
                         if (covers.Except(aliases).FirstOrDefault() is { } unknown)
                             io.WriteLine($"  PROBLEM — '{unknown}' is not one of: {string.Join(", ", aliases)}.");
                     }
@@ -265,9 +266,9 @@ public static class InteractiveMode
                 var node = await AskProbedAsync(io, "  the node's name in the Proxmox UI (top of the left sidebar)", "pve",
                     async n =>
                     {
-                        var r = await ssh.RunAsync(alias, $"pvesh get /nodes/{Sh(n)}/status --output-format json > /dev/null");
+                        var r = await ssh.RunAsync(alias, $"pvesh get {Shell.Word($"/nodes/{n}/status")} --output-format json > /dev/null");
                         return r.ExitCode == 0 ? (true, "node found") : (false, "no node with that name — check the Proxmox UI sidebar");
-                    });
+                    }, Shell.NameProblem);
                 if (node.Length == 0)
                 {
                     // Enter after a rejected node name: without this guard the wizard
@@ -278,21 +279,21 @@ public static class InteractiveMode
                 var storages = await AskProbedAsync(io, "  backup storage names to read, comma-separated (as listed under Datacenter > Storage; e.g. pbs-store, local)", "",
                     async s =>
                     {
-                        foreach (var name in s.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                        foreach (var name in Names(s))
                         {
-                            var r = await ssh.RunAsync(alias, $"pvesh get /nodes/{Sh(node)}/storage/{Sh(name)}/content --output-format json > /dev/null");
+                            var r = await ssh.RunAsync(alias, $"{PveProvider.ContentCommand(node, name)} --output-format json > /dev/null");
                             if (r.ExitCode != 0)
                                 return (false, $"storage '{name}' not readable on node '{node}' — check the name under Datacenter > Storage");
                         }
                         return (true, "all storages readable");
-                    });
+                    }, s => Names(s!).Select(Shell.NameProblem).FirstOrDefault(p => p is not null));
                 if (storages.Length == 0)
                 {
                     io.WriteLine("  NOTE: no backup storages listed — every guest on this node will show RED");
                     io.WriteLine("  (image-backup/uncovered) until storages to read backups from are added.");
                 }
                 pveNodes.Add(new PveNodeConfig(alias, node,
-                    storages.Length == 0 ? null : storages.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)));
+                    storages.Length == 0 ? null : Names(storages)));
             }
             if (pveNodes.Count == 0)
                 pveNodes = null;
@@ -320,8 +321,9 @@ public static class InteractiveMode
                         $"  dataset to exclude #{excluded.Count + 1}, as pool/dataset (e.g. tank/private; Enter = {(excluded.Count == 0 ? "none" : "done")})", "",
                         async d =>
                         {
+                            var filter = JsonSerializer.Serialize<string[][]>([["id", "=", d]]);
                             var r = await ssh.RunAsync(alias,
-                                $"midclt call pool.dataset.query '[[\"id\",\"=\",\"{d}\"]]' '{{\"select\":[\"id\"]}}'");
+                                $"midclt call pool.dataset.query {Shell.Quote(filter)} '{{\"select\":[\"id\"]}}'");
                             return r.ExitCode == 0 && r.StdOut.Contains($"\"{d}\"")
                                 ? (true, "found — it will be excluded before anything reads it")
                                 : (false, "no DATASET with that exact path (format: pool/dataset, forward slashes). "
@@ -400,7 +402,7 @@ public static class InteractiveMode
                 var logPath = await AskProbedAsync(io, "  path of the job's log file", "",
                     async p =>
                     {
-                        var r = await ssh.RunAsync(alias, $"tail -n 200 {Sh(p)}");
+                        var r = await ssh.RunAsync(alias, Providers.Offsite.PbsOffsiteProvider.LogCommand(p));
                         if (r.ExitCode != 0)
                             return (false, "log not readable there — check the path");
                         var runs = Providers.Offsite.PbsOffsiteProvider.ParseRuns(r.StdOut);
@@ -419,11 +421,11 @@ public static class InteractiveMode
                     "  rclone remote to watch for capacity (e.g. onedrive: ; Enter = skip capacity)", "",
                     async rm =>
                     {
-                        var r = await ssh.RunAsync(alias, $"rclone about {rm} --json > /dev/null");
+                        var r = await ssh.RunAsync(alias, $"rclone about {Shell.Word(rm)} --json > /dev/null");
                         return r.ExitCode == 0
                             ? (true, "remote answers `rclone about`")
                             : (false, "`rclone about` failed — check the remote name (some backends don't support about)");
-                    });
+                    }, Shell.RcloneRemoteProblem);
                 offsiteJobs.Add(new(
                     Ask(io, "  a name for this job", $"offsite {alias} {Path.GetFileNameWithoutExtension(logPath)}"),
                     alias, logPath, remote.Length > 0 ? remote : null,
@@ -433,7 +435,7 @@ public static class InteractiveMode
 
         io.WriteLine();
         io.WriteLine("--- File-level backups (restic, borg, folders of archives, Home Assistant) ---");
-        var fileBackups = new List<Providers.FileBackups.FileBackupSource>();
+        var fileBackups = new List<FileBackupSource>();
         while (true)
         {
             io.Write($"Add file-backup source #{fileBackups.Count + 1}?  r = restic  b = borg  k = kopia  s = btrfs snapper  d = folder of archive files  h = Home Assistant  Enter = {(fileBackups.Count == 0 ? "skip" : "done")}: ");
@@ -451,9 +453,9 @@ public static class InteractiveMode
                         $"  SSH destination of the machine that can open the {tool} repo (e.g. nas or root@192.168.1.10; Enter = cancel)");
                     if (host.Length == 0)
                         break;
-                    var repo = Ask(io, $"  {tool} repository (a path like /mnt/nas/{tool}-repo; {(isBorg
+                    var repo = AskValid(io, $"  {tool} repository (a path like /mnt/nas/{tool}-repo; {(isBorg
                         ? "borg also takes ssh://user@host/path"
-                        : "restic also takes s3:/sftp: URLs")})", "");
+                        : "restic also takes s3:/sftp: URLs")})", "", Shell.RepositoryProblem);
                     if (repo.Length == 0)
                         break;
                     var passFile = await AskProbedAsync(io,
@@ -461,9 +463,10 @@ public static class InteractiveMode
                         isBorg ? "/root/.borg-pass" : "/root/.restic-pass",
                         async pf =>
                         {
+                            var source = new FileBackupSource("wizard probe", tool, host, Repo: repo, PasswordFile: pf);
                             var r = await ssh.RunAsync(host, isBorg
-                                ? $"BORG_PASSCOMMAND='cat {pf}' borg list --short '{repo}' > /dev/null"
-                                : $"restic -r '{repo}' --password-file '{pf}' cat config > /dev/null");
+                                ? $"{FileBackupProvider.Borg(source)} list --short {Shell.Quote(repo)} > /dev/null"
+                                : $"{FileBackupProvider.Restic(source)} cat config > /dev/null");
                             return r.ExitCode == 0
                                 ? (true, "repo opens")
                                 : (false, $"could not open the repo with that file — check the repo path and the {(isBorg ? "passphrase" : "password")} file");
@@ -482,7 +485,7 @@ public static class InteractiveMode
                         {
                             try
                             {
-                                var probe = await new Providers.FileBackups.FileBackupProvider(ssh).ProbeCanaryAsync(
+                                var probe = await new FileBackupProvider(ssh).ProbeCanaryAsync(
                                     new("wizard probe", tool, host, Repo: repo, PasswordFile: passFile, CanaryPath: c));
                                 return probe.Bytes > 0
                                     ? (true, $"restored {probe.Bytes} bytes from the latest snapshot")
@@ -492,9 +495,9 @@ public static class InteractiveMode
                             {
                                 return (false, ex.Message);
                             }
-                        });
+                        }, RestoreGuardConfig.CanaryProblem);
                     fileBackups.Add(new(
-                        Ask(io, "  a name for this source", $"{tool} {host} {repo}"),
+                        Ask(io, "  a name for this source", $"{tool} {host} {Shell.Redact(repo)}"),
                         tool, host, Repo: repo, PasswordFile: passFile,
                         MaxAgeHours: AskHours(io, 26),
                         CanaryPath: canary.Length > 0 ? canary : null));
@@ -509,7 +512,7 @@ public static class InteractiveMode
                     var path = await AskProbedAsync(io, "  folder containing the archive files", "",
                         async p =>
                         {
-                            var r = await ssh.RunAsync(host, $"find {Sh(p)} -maxdepth 1 -type f 2>/dev/null | wc -l; [ -d {Sh(p)} ]");
+                            var r = await ssh.RunAsync(host, $"find {Shell.Quote(p)} -maxdepth 1 -type f 2>/dev/null | wc -l; [ -d {Shell.Quote(p)} ]");
                             return r.ExitCode == 0
                                 ? (true, $"folder exists, {r.StdOut.Trim()} file(s)")
                                 : (false, "folder not found on the host — check the path");
@@ -554,7 +557,7 @@ public static class InteractiveMode
                     var cfg = await AskProbedAsync(io, "  snapper config name (see `snapper list-configs` on that host)", "root",
                         async c =>
                         {
-                            var r = await ssh.RunAsync(host, $"snapper --jsonout -c '{c}' list > /dev/null");
+                            var r = await ssh.RunAsync(host, $"snapper --jsonout -c {Shell.Quote(c)} list > /dev/null");
                             return r.ExitCode == 0
                                 ? (true, "config found")
                                 : (false, "no snapper config with that name — check `snapper list-configs`");
@@ -575,13 +578,11 @@ public static class InteractiveMode
                     var vmid = await AskProbedAsync(io, "  the HA VM's id in Proxmox", "",
                         async v =>
                         {
-                            if (!int.TryParse(v, out _))
-                                return (false, "the VM id is a number (shown next to the VM in the Proxmox sidebar)");
-                            var r = await ssh.RunAsync(host, $"qm guest cmd {v} ping");
+                            var r = await ssh.RunAsync(host, $"qm guest cmd {int.Parse(v)} ping");
                             return r.ExitCode == 0
                                 ? (true, "qemu guest agent responds")
                                 : (false, "no guest-agent response — is the VM running with the agent enabled?");
-                        });
+                        }, v => int.TryParse(v, out var id) && id > 0 ? null : "is not a VM id (the number next to the VM in the Proxmox sidebar).");
                     if (vmid.Length == 0)
                         break;
                     fileBackups.Add(new(
@@ -682,11 +683,11 @@ public static class InteractiveMode
                     "  kubectl command prefix on that host (e.g. kubectl or pct exec 601 -- /usr/local/bin/k3s kubectl)", "kubectl",
                     async command =>
                     {
-                        var r = await ssh.RunAsync(alias, $"{command} get --raw=/readyz > /dev/null");
+                        var r = await ssh.RunAsync(alias, $"{Shell.Command(command)} get --raw=/readyz > /dev/null");
                         return r.ExitCode == 0
                             ? (true, "Kubernetes API is ready")
                             : (false, $"could not reach the Kubernetes API with that command: {LastErrorLine(r.StdErr)}");
-                    });
+                    }, Shell.KubectlProblem);
                 if (kubectl.Length == 0)
                 {
                     io.WriteLine("  Skipping this cluster (no working kubectl command).");
@@ -700,11 +701,11 @@ public static class InteractiveMode
                         async ns =>
                         {
                             var r = await ssh.RunAsync(alias,
-                                $"{kubectl} get backups.velero.io -n {Sh(ns)} -o json > /dev/null");
+                                $"{Shell.Command(kubectl)} get backups.velero.io -n {Shell.Quote(ns)} -o json > /dev/null");
                             return r.ExitCode == 0
                                 ? (true, "Velero Backup resources are readable")
                                 : (false, $"could not read Velero Backup resources there (check the namespace and RBAC): {LastErrorLine(r.StdErr)}");
-                        });
+                        }, RestoreGuardConfig.NamespaceProblem);
                     if (namespaceName.Length > 0)
                         veleroNamespace = namespaceName;
                     else
@@ -864,16 +865,13 @@ public static class InteractiveMode
                 "  Plex data directory", PlexConfig.DefaultDataDir,
                 async dir =>
                 {
-                    // Same rule as config validation: relative would resolve against $HOME.
-                    if (!dir.StartsWith('/'))
-                        return (false, "must be an absolute path");
                     var database = new PlexConfig(alias, dir).DatabasePath;
-                    var r = await ssh.RunAsync(alias, $"test -r {PlexProvider.Quote(database)}");
+                    var r = await ssh.RunAsync(alias, $"test -r {Shell.Quote(database)}");
                     return r.ExitCode == 0
                         ? (true, "library database found")
                         : (false, $"no readable library database at '{database}' (wrong path, or the SSH user may not read it)");
-                });
-            if (dataDir.StartsWith('/'))
+                }, RestoreGuardConfig.FullPathProblem);
+            if (dataDir.Length > 0)
                 plex = new PlexConfig(alias, dataDir,
                     MaxBackupAgeDays: AskPositive(io, "  alert when the newest database backup is older than (days)", 3.5, "days"));
             else if (alias.Length > 0)
@@ -981,7 +979,7 @@ public static class InteractiveMode
     {
         while (true)
         {
-            var dest = Ask(io, prompt, defaultValue);
+            var dest = AskValid(io, prompt, defaultValue, Shell.DestinationProblem);
             if (dest.Length == 0)
                 return dest;
 
@@ -1021,22 +1019,20 @@ public static class InteractiveMode
     }
 
     /// <summary>Asks for a value and probes it on the target; on failure shows why and
-    /// re-asks, with a keep-anyway escape. Empty answers pass through unprobed.</summary>
+    /// re-asks, with a keep-anyway escape. Empty answers pass through unprobed. The value
+    /// goes into a remote command: <paramref name="problem"/> is the config check's own
+    /// rule for it, so there is no keeping an answer the config check would refuse.</summary>
     private static async Task<string> AskProbedAsync(
         WizardIO io, string prompt, string defaultValue,
         Func<string, Task<(bool Ok, string Message)>> probe,
+        Func<string?, string?>? problem = null,
         Func<string, string>? normalize = null)
     {
         while (true)
         {
-            var value = Ask(io, prompt, defaultValue);
+            var value = AskValid(io, prompt, defaultValue, problem ?? Shell.ArgumentProblem, normalize);
             if (value.Length == 0)
                 return value;
-            if (normalize is not null && normalize(value) != value)
-            {
-                value = normalize(value);
-                io.WriteLine($"    (normalized to: {value})");
-            }
 
             io.Write("  checking ... ");
             var (ok, message) = await probe(value);
@@ -1069,7 +1065,8 @@ public static class InteractiveMode
             : $"dataset found, {count} snapshot(s)");
     }
 
-    private static string Sh(string s) => "'" + s.Replace("'", "'\\''") + "'";
+    private static string[] Names(string commaSeparated) =>
+        commaSeparated.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>The cause a failed probe shows: the last non-empty stderr line.</summary>
     private static string LastErrorLine(string stderr) =>
@@ -1089,6 +1086,24 @@ public static class InteractiveMode
             if (double.TryParse(answer, out var value) && value > 0)
                 return value;
             io.WriteLine($"  PROBLEM — '{answer}' is not a positive number of {unit} (Enter = {defaultValue}).");
+        }
+    }
+
+    /// <summary>Re-asks until the answer passes the config check's own rule for it (or is empty).</summary>
+    private static string AskValid(WizardIO io, string prompt, string defaultValue,
+        Func<string?, string?> problem, Func<string, string>? normalize = null)
+    {
+        while (true)
+        {
+            var value = Ask(io, prompt, defaultValue);
+            if (normalize is not null && normalize(value) != value)
+            {
+                value = normalize(value);
+                io.WriteLine($"    (normalized to: {value})");
+            }
+            if (value.Length == 0 || problem(value) is not { } reason)
+                return value;
+            io.WriteLine($"  PROBLEM — '{value}' {reason}");
         }
     }
 

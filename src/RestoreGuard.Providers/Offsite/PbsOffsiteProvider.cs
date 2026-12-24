@@ -23,7 +23,7 @@ public sealed record OffsiteJobConfig(
     string Alias,
     [Description("The job's log file, with the start and finish markers.")]
     string LogPath,
-    [Description("rclone remote whose free space to watch, for example 'onedrive:'. Omit it when the backend does not support rclone about.")]
+    [Description("rclone remote whose free space to watch: its name from rclone config with the colon, for example 'onedrive:'. Omit it when the backend does not support rclone about.")]
     string? RcloneRemote = null,
     [Description("Age limit in hours for the last finished run.")]
     double MaxSyncAgeHours = 26,
@@ -190,13 +190,14 @@ public sealed partial class PbsOffsiteProvider(ISshProvider ssh)
         return result.StdOut;
     }
 
-    private static string LogCommand(string logPath) =>
-        $"if test -r '{logPath}'; then (grep -E '^=== ' '{logPath}' || [ $? -eq 1 ]) | tail -n 200; else exit 2; fi; printf '\n=== restoreguard timezone %s ===\n' \"$(date +%:z)\"";
+    /// <summary>Ships only the marker lines, never the rest of the log.</summary>
+    public static string LogCommand(string logPath) =>
+        $"if test -r {Shell.Quote(logPath)}; then (grep -E '^=== ' {Shell.Quote(logPath)} || [ $? -eq 1 ]) | tail -n 200; else exit 2; fi; printf '\n=== restoreguard timezone %s ===\n' \"$(date +%:z)\"";
 
     private async Task<(StorageTarget? Remote, string? Error)> GetRemoteAsync(
         string alias, string rcloneRemote, PbsOffsiteConfig config, CancellationToken ct)
     {
-        var command = $"rclone about {rcloneRemote} --json";
+        var command = $"rclone about {Shell.Word(rcloneRemote)} --json";
         var result = await ssh.RunAsync(alias, command, ct);
         if (result.ExitCode != 0)
             return (null, $"'{command}' on {alias} failed: {result.StdErr.Trim()}");

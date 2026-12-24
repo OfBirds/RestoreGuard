@@ -46,7 +46,7 @@ public sealed class ZfsProvider(ISshProvider ssh)
     }
 
     public static string ListCommand(string dataset) =>
-        $"zfs list -H -p -t snapshot -o name,creation -s creation -d 1 '{dataset}'";
+        $"zfs list -H -p -t snapshot -o name,creation -s creation -d 1 {Shell.Quote(dataset)}";
 
     private async Task<(string? Name, DateTimeOffset? Time)> NewestSnapshotAsync(string alias, string dataset, CancellationToken ct)
     {

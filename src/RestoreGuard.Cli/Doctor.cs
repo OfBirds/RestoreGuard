@@ -1,7 +1,8 @@
 using System.Text.Json;
 using RestoreGuard.Providers;
 using RestoreGuard.Providers.Dashboard;
-using RestoreGuard.Providers.Plex;
+using RestoreGuard.Providers.FileBackups;
+using RestoreGuard.Providers.Pve;
 using RestoreGuard.Providers.S3;
 using RestoreGuard.Checks;
 using RestoreGuard.Core.Model;
@@ -32,51 +33,54 @@ public static class Doctor
 
         foreach (var h in config.DockerHosts)
         {
+            var docker = Shell.Command(h.DockerPath);
             probes.Add(new DoctorProbe(h.Alias, "dockerHosts",
-                $"{h.DockerPath} version --format '{{{{.Server.Version}}}}' > /dev/null && {h.DockerPath} compose version > /dev/null",
+                $"{docker} version --format '{{{{.Server.Version}}}}' > /dev/null && {docker} compose version > /dev/null",
                 "SSH user can reach the Docker daemon and has the compose v2 plugin (>= 2.17 for `config --format json`)"));
         }
 
         foreach (var cluster in config.KubernetesClusters ?? [])
         {
+            var kubectl = Shell.Command(cluster.Kubectl);
+            var velero = Shell.Quote(cluster.VeleroNamespace ?? "");
             probes.Add(new DoctorProbe(cluster.Alias, "kubernetesClusters",
-                $"{cluster.Kubectl} get --raw=/readyz > /dev/null",
+                $"{kubectl} get --raw=/readyz > /dev/null",
                 $"Kubernetes API reachable through '{cluster.Kubectl}' on {cluster.Alias}"));
             if (cluster.VeleroNamespace is not null)
             {
                 probes.Add(new DoctorProbe(cluster.Alias, "kubernetesClusters",
-                    $"{cluster.Kubectl} auth can-i list persistentvolumeclaims --all-namespaces",
+                    $"{kubectl} auth can-i list persistentvolumeclaims --all-namespaces",
                     "RBAC allows reading Kubernetes PVCs for Velero data-protection coverage", "yes"));
                 probes.Add(new DoctorProbe(cluster.Alias, "kubernetesClusters",
-                    $"{cluster.Kubectl} auth can-i list backups.velero.io -n '{cluster.VeleroNamespace}'",
+                    $"{kubectl} auth can-i list backups.velero.io -n {velero}",
                     $"RBAC allows reading Velero backups in namespace '{cluster.VeleroNamespace}'",
                     "yes"));
                 probes.Add(new DoctorProbe(cluster.Alias, "kubernetesClusters",
-                    $"{cluster.Kubectl} auth can-i list schedules.velero.io -n '{cluster.VeleroNamespace}'",
+                    $"{kubectl} auth can-i list schedules.velero.io -n {velero}",
                     $"RBAC allows reading Velero schedules in namespace '{cluster.VeleroNamespace}'",
                     "yes"));
                 probes.Add(new DoctorProbe(cluster.Alias, "kubernetesClusters",
-                    $"{cluster.Kubectl} auth can-i list podvolumebackups.velero.io -n '{cluster.VeleroNamespace}'",
+                    $"{kubectl} auth can-i list podvolumebackups.velero.io -n {velero}",
                     $"RBAC allows reading Velero pod-volume backups in namespace '{cluster.VeleroNamespace}'",
                     "yes"));
                 probes.Add(new DoctorProbe(cluster.Alias, "kubernetesClusters",
-                    $"{cluster.Kubectl} auth can-i list pods --all-namespaces",
+                    $"{kubectl} auth can-i list pods --all-namespaces",
                     "RBAC allows mapping pod-volume backups to their PVCs", "yes"));
                 probes.Add(new DoctorProbe(cluster.Alias, "kubernetesClusters",
-                    $"if {cluster.Kubectl} api-resources --api-group=snapshot.storage.k8s.io --no-headers | grep -q '^volumesnapshots'; then [ \"$({cluster.Kubectl} auth can-i list volumesnapshots.snapshot.storage.k8s.io --all-namespaces)\" = yes ]; fi",
+                    $"if {kubectl} api-resources --api-group=snapshot.storage.k8s.io --no-headers | grep -q '^volumesnapshots'; then [ \"$({kubectl} auth can-i list volumesnapshots.snapshot.storage.k8s.io --all-namespaces)\" = yes ]; fi",
                     "CSI volume-snapshot API is absent, or RBAC allows reading it when installed"));
             }
             if (cluster.CheckWorkloads)
             {
                 probes.Add(new DoctorProbe(cluster.Alias, "kubernetesClusters",
-                    $"{cluster.Kubectl} auth can-i list nodes",
+                    $"{kubectl} auth can-i list nodes",
                     "RBAC allows reading Kubernetes nodes", "yes"));
                 probes.Add(new DoctorProbe(cluster.Alias, "kubernetesClusters",
-                    $"{cluster.Kubectl} auth can-i list deployments.apps --all-namespaces",
+                    $"{kubectl} auth can-i list deployments.apps --all-namespaces",
                     "RBAC allows reading Kubernetes deployments", "yes"));
                 if (cluster.VeleroNamespace is null)
                     probes.Add(new DoctorProbe(cluster.Alias, "kubernetesClusters",
-                        $"{cluster.Kubectl} auth can-i list persistentvolumeclaims --all-namespaces",
+                        $"{kubectl} auth can-i list persistentvolumeclaims --all-namespaces",
                         "RBAC allows reading Kubernetes PVCs", "yes"));
             }
         }
@@ -84,7 +88,7 @@ public static class Doctor
         foreach (var db in config.LogicalDbBackups ?? [])
         {
             probes.Add(new DoctorProbe(db.Host, "logicalDbBackups",
-                $"ls '{db.Path}' > /dev/null",
+                $"ls {Shell.Quote(db.Path)} > /dev/null",
                 $"dump directory exists and is readable ({db.Method})"));
         }
 
@@ -96,7 +100,7 @@ public static class Doctor
             foreach (var storageName in n.BackupStorages ?? [])
             {
                 probes.Add(new DoctorProbe(n.Alias, "pveNodes",
-                    $"pvesh get /nodes/{n.Node}/storage/{storageName}/content --output-format json > /dev/null",
+                    $"{PveProvider.ContentCommand(n.Node, storageName)} --output-format json > /dev/null",
                     $"backup storage '{storageName}' content listable on node '{n.Node}'"));
             }
         }
@@ -111,15 +115,15 @@ public static class Doctor
         if (config.PbsOffsite is { } off)
         {
             probes.Add(new DoctorProbe(off.Alias, "pbsOffsite",
-                $"test -r '{off.LogPath}' && rclone about {off.RcloneRemote} --json > /dev/null",
+                $"test -r {Shell.Quote(off.LogPath)} && rclone about {Shell.Word(off.RcloneRemote)} --json > /dev/null",
                 "sync log readable and the rclone remote authenticates"));
         }
 
         foreach (var o in config.OffsiteJobs ?? [])
         {
             probes.Add(new DoctorProbe(o.Alias, "offsiteJobs", o.RcloneRemote is { Length: > 0 } r
-                    ? $"test -r '{o.LogPath}' && rclone about {r} --json > /dev/null"
-                    : $"test -r '{o.LogPath}'",
+                    ? $"test -r {Shell.Quote(o.LogPath)} && rclone about {Shell.Word(r)} --json > /dev/null"
+                    : $"test -r {Shell.Quote(o.LogPath)}",
                 o.RcloneRemote is { Length: > 0 }
                     ? $"sync log readable and the rclone remote authenticates ({o.Name})"
                     : $"sync log readable ({o.Name})"));
@@ -154,17 +158,17 @@ public static class Doctor
         {
             probes.Add(new DoctorProbe(s.Alias, "fileBackups", s.Kind switch
             {
-                "restic" => $"restic -r '{s.Repo}' --password-file '{s.PasswordFile}' cat config > /dev/null",
-                "borg" => $"BORG_PASSCOMMAND='cat {s.PasswordFile}' borg list --short '{s.Repo}' > /dev/null",
-                "dir" => $"ls '{s.Path}' > /dev/null",
+                "restic" => $"{FileBackupProvider.Restic(s)} cat config > /dev/null",
+                "borg" => $"{FileBackupProvider.Borg(s)} list --short {Shell.Quote(s.Repo!)} > /dev/null",
+                "dir" => $"ls {Shell.Quote(s.Path!)} > /dev/null",
                 "haos" => $"qm guest cmd {s.Vmid} ping",
-                "snapper" => $"snapper --jsonout -c '{s.SnapperConfig}' list > /dev/null",
+                "snapper" => $"snapper --jsonout -c {Shell.Quote(s.SnapperConfig!)} list > /dev/null",
                 "kopia" => "kopia repository status > /dev/null",
                 _ => "false",
             }, s.Kind switch
             {
-                "restic" => $"restic repo '{s.Repo}' opens with the password file ({s.Name})",
-                "borg" => $"borg repo '{s.Repo}' opens with the passphrase file ({s.Name})",
+                "restic" => $"restic repo '{Shell.Redact(s.Repo!)}' opens with the password file ({s.Name})",
+                "borg" => $"borg repo '{Shell.Redact(s.Repo!)}' opens with the passphrase file ({s.Name})",
                 "dir" => $"archive directory readable ({s.Name})",
                 "haos" => $"qemu guest agent responds in VM {s.Vmid} ({s.Name})",
                 "snapper" => $"snapper config '{s.SnapperConfig}' listable ({s.Name})",
@@ -178,9 +182,9 @@ public static class Doctor
             if (!string.IsNullOrWhiteSpace(s.CanaryPath) && s.Kind is "restic" or "borg")
             {
                 probes.Add(new DoctorProbe(s.Alias, "fileBackups", s.Kind == "restic"
-                        ? $"[ \"$(restic -r '{s.Repo}' --password-file '{s.PasswordFile}' --no-lock dump latest '{s.CanaryPath}' | wc -c)\" -gt 0 ]"
-                        : $"a=$(BORG_PASSCOMMAND='cat {s.PasswordFile}' borg list --short --last 1 '{s.Repo}') && [ -n \"$a\" ] && "
-                          + $"[ \"$(BORG_PASSCOMMAND='cat {s.PasswordFile}' borg extract --stdout \"{s.Repo}::$a\" '{s.CanaryPath!.TrimStart('/')}' | wc -c)\" -gt 0 ]",
+                        ? $"[ \"$({FileBackupProvider.Restic(s)} dump latest {Shell.Quote(s.CanaryPath)} | wc -c)\" -gt 0 ]"
+                        : $"a=$({FileBackupProvider.Borg(s)} list --short --last 1 {Shell.Quote(s.Repo!)}) && [ -n \"$a\" ] && "
+                          + $"[ \"$({FileBackupProvider.Borg(s)} extract --stdout {Shell.Quote(s.Repo!)}::\"$a\" {Shell.Quote(s.CanaryPath.TrimStart('/'))} | wc -c)\" -gt 0 ]",
                     $"canary '{s.CanaryPath}' restores from the latest snapshot ({s.Name})"));
             }
         }
@@ -188,24 +192,24 @@ public static class Doctor
         foreach (var s in config.SqliteBackupDirs ?? [])
         {
             probes.Add(new DoctorProbe(s.Alias, "sqliteBackupDirs",
-                $"[ -d '{s.Path}' ]",
+                $"[ -d {Shell.Quote(s.Path)} ]",
                 $"backup directory '{s.Path}' exists ({s.Name})"));
         }
 
         if (config.Plex is { } plex)
         {
             probes.Add(new DoctorProbe(plex.Alias, "plex",
-                $"test -d {PlexProvider.Quote(plex.DataDir)}",
+                $"test -d {Shell.Quote(plex.DataDir)}",
                 $"Plex data directory '{plex.DataDir}' exists"));
             probes.Add(new DoctorProbe(plex.Alias, "plex",
-                $"test -r {PlexProvider.Quote(plex.DatabasePath)}",
+                $"test -r {Shell.Quote(plex.DatabasePath)}",
                 "Plex library database (com.plexapp.plugins.library.db) readable"));
             // The default backup dir is the database's own folder — only a custom one
             // can be wrong independently.
             if (plex.BackupDir is not null)
             {
                 probes.Add(new DoctorProbe(plex.Alias, "plex",
-                    $"cd {PlexProvider.Quote(plex.EffectiveBackupDir)} && test -r .",
+                    $"cd {Shell.Quote(plex.EffectiveBackupDir)} && test -r .",
                     $"Plex backup directory '{plex.BackupDir}' exists and is listable"));
             }
         }
@@ -213,12 +217,12 @@ public static class Doctor
         foreach (var z in config.ZfsReplications ?? [])
         {
             probes.Add(new DoctorProbe(z.SourceAlias, "zfsReplications",
-                $"zfs list '{z.SourceDataset}' > /dev/null",
+                $"zfs list {Shell.Quote(z.SourceDataset)} > /dev/null",
                 $"source dataset '{z.SourceDataset}' exists ({z.Name})"));
             if (z.TargetAlias is { Length: > 0 } && z.TargetDataset is { Length: > 0 })
             {
                 probes.Add(new DoctorProbe(z.TargetAlias, "zfsReplications",
-                    $"zfs list '{z.TargetDataset}' > /dev/null",
+                    $"zfs list {Shell.Quote(z.TargetDataset)} > /dev/null",
                     $"replica dataset '{z.TargetDataset}' exists ({z.Name})"));
             }
         }
@@ -347,14 +351,17 @@ public static class Doctor
 
     private static async Task<DoctorResult> CheckAsync(string host, string section, string requirement, Func<Task<string?>> findProblem)
     {
+        string? problem;
         try
         {
-            return new DoctorResult(host, section, requirement, await findProblem());
+            problem = await findProblem();
         }
         catch (Exception ex)
         {
-            return new DoctorResult(host, section, requirement, ex.Message);
+            problem = ex.Message;
         }
+        // A tool's error output can repeat the repository URL.
+        return new DoctorResult(host, section, requirement, problem is null ? null : Shell.Redact(problem));
     }
 
     private static async Task<string?> RunProbeAsync(ISshProvider ssh, DoctorProbe probe)

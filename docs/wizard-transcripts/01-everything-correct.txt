@@ -379,12 +379,12 @@ Wizard result: config written
 
 === every SSH command the wizard ran (in order) ===
   1. [nas] echo ok
-  2. [nas] command -v 'docker' > /dev/null 2>&1 || [ -x 'docker' ]
+  2. [nas] command -v docker > /dev/null 2>&1 || [ -x docker ]
   3. [nas] echo ok
   4. [nas] find '/var/backups/db-prod' -maxdepth 1 -name '*.sql.gz' 2>/dev/null | wc -l; [ -d '/var/backups/db-prod' ]
   5. [pve] echo ok
-  6. [pve] pvesh get /nodes/'pve'/status --output-format json > /dev/null
-  7. [pve] pvesh get /nodes/'pve'/storage/'pbs-store'/content --output-format json > /dev/null
+  6. [pve] pvesh get /nodes/pve/status --output-format json > /dev/null
+  7. [pve] pvesh get /nodes/pve/storage/pbs-store/content --output-format json > /dev/null
   8. [truenas] echo ok
   9. [truenas] midclt call pool.dataset.query '[["id","=","tank/private"]]' '{"select":["id"]}'
  10. [pve] echo ok
@@ -392,10 +392,12 @@ Wizard result: config written
  12. [nas] echo ok
  13. [nas] zfs list -H -p -t snapshot -o name,creation -s creation -d 1 'backup/pve-data'
  14. [pve] echo ok
- 15. [pve] tail -n 200 '/var/log/offsite-sync.log'
+ 15. [pve] if test -r '/var/log/offsite-sync.log'; then (grep -E '^=== ' '/var/log/offsite-sync.log' || [ $? -eq 1 ]) | tail -n 200; else exit 2; fi; printf '
+=== restoreguard timezone %s ===
+' "$(date +%:z)"
  16. [pve] rclone about onedrive: --json > /dev/null
  17. [nas] echo ok
- 18. [nas] restic -r '/mnt/restic-repo' --password-file '/root/.restic-pass' cat config > /dev/null
+ 18. [nas] restic -r '/mnt/restic-repo' --password-file '/root/.restic-pass' --no-lock cat config > /dev/null
  19. [nas] restic -r '/mnt/restic-repo' --password-file '/root/.restic-pass' --no-lock dump latest '/etc/fstab' | wc -c
  20. [nas] echo ok
  21. [nas] BORG_PASSCOMMAND='cat /root/.borg-pass' borg list --short '/backups/borg' > /dev/null

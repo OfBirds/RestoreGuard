@@ -10,7 +10,7 @@ public sealed record KubernetesClusterConfig(
     string Name,
     [Description("A machine that can run kubectl for this cluster. " + ConfigText.SshDestination)]
     string Alias,
-    [Description("The kubectl command on that machine. For K3s in a Proxmox container: pct exec <id> -- /usr/local/bin/k3s kubectl.")]
+    [Description("The kubectl or k3s kubectl command on that machine. Allowed around it: a full path, sudo, an exec into a container, --kubeconfig and --context. For K3s in a Proxmox container: pct exec <id> -- /usr/local/bin/k3s kubectl.")]
     string Kubectl = "kubectl",
     [Description("Namespace Velero runs in. An explicit null turns the backup checks off.")]
     string? VeleroNamespace = "velero",
@@ -112,7 +112,7 @@ public sealed class KubernetesProvider(ISshProvider ssh, Action<string>? progres
 
         if (config.VeleroNamespace is not null)
         {
-            var backup = await RunVeleroAsync(config, $"get backups.velero.io -n {Quote(config.VeleroNamespace)} -o json", ct);
+            var backup = await RunVeleroAsync(config, $"get backups.velero.io -n {Shell.Quote(config.VeleroNamespace)} -o json", ct);
             if (backup.MissingResource)
                 veleroInstalled = false;
             else
@@ -123,11 +123,11 @@ public sealed class KubernetesProvider(ISshProvider ssh, Action<string>? progres
 
             if (veleroInstalled)
             {
-                var schedule = await RunVeleroAsync(config, $"get schedules.velero.io -n {Quote(config.VeleroNamespace)} -o json", ct);
+                var schedule = await RunVeleroAsync(config, $"get schedules.velero.io -n {Shell.Quote(config.VeleroNamespace)} -o json", ct);
                 if (!schedule.MissingResource)
                     schedules.AddRange(Parse("Velero schedules", () => KubectlParser.ParseSchedules(schedule.Json!, config.VeleroNamespace)));
 
-                var pvb = await RunVeleroAsync(config, $"get podvolumebackups.velero.io -n {Quote(config.VeleroNamespace)} -o json", ct);
+                var pvb = await RunVeleroAsync(config, $"get podvolumebackups.velero.io -n {Shell.Quote(config.VeleroNamespace)} -o json", ct);
                 if (!pvb.MissingResource)
                 {
                     var podsJson = await RunJsonAsync(config, "get pods -A -o json", ct);
@@ -159,7 +159,7 @@ public sealed class KubernetesProvider(ISshProvider ssh, Action<string>? progres
 
     private async Task<string> RunJsonAsync(KubernetesClusterConfig config, string args, CancellationToken ct)
     {
-        var command = $"{config.Kubectl} {args}";
+        var command = $"{Shell.Command(config.Kubectl)} {args}";
         progress?.Invoke($"  ... [kubernetesClusters] {config.Alias}: {Surface(args)}");
         SshResult result;
         try { result = await ssh.RunAsync(config.Alias, command, ct); }
@@ -173,7 +173,7 @@ public sealed class KubernetesProvider(ISshProvider ssh, Action<string>? progres
 
     private async Task<(string? Json, bool MissingResource)> RunVeleroAsync(KubernetesClusterConfig config, string args, CancellationToken ct)
     {
-        var command = $"{config.Kubectl} {args}";
+        var command = $"{Shell.Command(config.Kubectl)} {args}";
         progress?.Invoke($"  ... [kubernetesClusters] {config.Alias}: {Surface(args)}");
         SshResult result;
         try { result = await ssh.RunAsync(config.Alias, command, ct); }
@@ -192,7 +192,7 @@ public sealed class KubernetesProvider(ISshProvider ssh, Action<string>? progres
 
     private async Task<string?> RunOptionalJsonAsync(KubernetesClusterConfig config, string args, CancellationToken ct)
     {
-        var command = $"{config.Kubectl} {args}";
+        var command = $"{Shell.Command(config.Kubectl)} {args}";
         progress?.Invoke($"  ... [kubernetesClusters] {config.Alias}: {Surface(args)}");
         SshResult result;
         try { result = await ssh.RunAsync(config.Alias, command, ct); }
@@ -228,8 +228,6 @@ public sealed class KubernetesProvider(ISshProvider ssh, Action<string>? progres
                 ? KubernetesProviderErrorKind.Authentication : KubernetesProviderErrorKind.Command;
         return new KubernetesProviderException(kind, $"'{command}' failed: {text}");
     }
-
-    private static string Quote(string value) => "'" + value.Replace("'", "'\\''") + "'";
 
     private static string Surface(string args) => args switch
     {

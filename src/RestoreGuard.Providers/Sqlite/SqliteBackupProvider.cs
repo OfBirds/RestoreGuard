@@ -34,7 +34,7 @@ public sealed class SqliteBackupProvider(ISshProvider ssh)
     /// <summary>Recursive by design — rsync-style backups mirror whole app-data
     /// trees. Capped so a pathological tree can't flood the report.</summary>
     public static string ScanCommand(string path) =>
-        $"find '{path}' \\( -name '*-wal' -o -name '*-shm' \\) -type f -printf '%P\\n' | head -50";
+        $"find {Shell.Quote(path)} \\( -name '*-wal' -o -name '*-shm' \\) -type f -printf '%P\\n' | head -50";
 
     public static IReadOnlyList<string> ParseScan(string output) =>
         output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

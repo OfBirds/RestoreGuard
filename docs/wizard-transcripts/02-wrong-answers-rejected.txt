@@ -49,8 +49,10 @@ Docker host #1 SSH destination (e.g. nas or root@192.168.1.10; Enter = skip Dock
   Keep this destination anyway? [y/N]: «n»
 Docker host #1 SSH destination (e.g. nas or root@192.168.1.10; Enter = skip Docker): «nas»
   testing  ssh nas 'echo ok'  ... OK
-  path to docker on that host (Enter if plain `docker` works there) [docker]: «/opt/nodocker»
-  checking ... PROBLEM — no docker binary at '/opt/nodocker' on nas — check the path (`which docker` there)
+  path to docker on that host (Enter if plain `docker` works there) [docker]: «/opt/dokcer»
+  PROBLEM — '/opt/dokcer' must be docker, podman or nerdctl. A full path and sudo in front are fine, other options are not.
+  path to docker on that host (Enter if plain `docker` works there) [docker]: «/opt/docker»
+  checking ... PROBLEM — no docker binary at '/opt/docker' on nas — check the path (`which docker` there)
   Keep this value anyway? [y/N]: «n»
   (press Enter to skip this question)
   path to docker on that host (Enter if plain `docker` works there): «Enter»
@@ -144,6 +146,8 @@ Job #1: SSH destination of the machine running it (Enter = skip): «pve»
   testing  ssh pve 'echo ok'  ... OK
   path of the job's log file: «/var/log/offsite-sync.log»
   checking ... OK — log readable — last completed run 2026-07-04 05:00, rc=0
+  rclone remote to watch for capacity (e.g. onedrive: ; Enter = skip capacity): «onedrive»
+  PROBLEM — 'onedrive' must be a remote's name from rclone config with its colon (for example 'onedrive:'), or a full path.
   rclone remote to watch for capacity (e.g. onedrive: ; Enter = skip capacity): «badremote:»
   checking ... PROBLEM — `rclone about` failed — check the remote name (some backends don't support about)
   Keep this value anyway? [y/N]: «n»
@@ -219,7 +223,9 @@ SMART host #2 SSH destination (e.g. pve or root@192.168.1.5; Enter = done): «En
 Do you run a Kubernetes or K3s cluster that RestoreGuard should audit? [y/N]: «y»
 Kubernetes cluster #1 SSH destination (e.g. pve or root@192.168.1.5; Enter = skip): «pve»
   testing  ssh pve 'echo ok'  ... OK
-  kubectl command prefix on that host (e.g. kubectl or pct exec 601 -- /usr/local/bin/k3s kubectl) [kubectl]: «notkubectl»
+  kubectl command prefix on that host (e.g. kubectl or pct exec 601 -- /usr/local/bin/k3s kubectl) [kubectl]: «kubectl get pods»
+  PROBLEM — 'kubectl get pods' must be kubectl or k3s kubectl. Allowed around it: a full path, sudo, an exec into a container (pct exec <id> --, docker exec <name>, lxc exec <name> --), --kubeconfig and --context.
+  kubectl command prefix on that host (e.g. kubectl or pct exec 601 -- /usr/local/bin/k3s kubectl) [kubectl]: «k0s kubectl»
   checking ... PROBLEM — could not reach the Kubernetes API with that command: command not found
   Keep this value anyway? [y/N]: «n»
   (press Enter to skip this question)
@@ -397,15 +403,15 @@ Wizard result: config written
 === every SSH command the wizard ran (in order) ===
   1. [badhost] echo ok
   2. [nas] echo ok
-  3. [nas] command -v '/opt/nodocker' > /dev/null 2>&1 || [ -x '/opt/nodocker' ]
+  3. [nas] command -v /opt/docker > /dev/null 2>&1 || [ -x /opt/docker ]
   4. [pve] echo ok
   5. [pve] find '/nonexistent' -maxdepth 1 -name '*.sql.gz' 2>/dev/null | wc -l; [ -d '/nonexistent' ]
   6. [pve] find '/var/backups/db-prod' -maxdepth 1 -name '*.sql.gz' 2>/dev/null | wc -l; [ -d '/var/backups/db-prod' ]
   7. [pve] echo ok
-  8. [pve] pvesh get /nodes/'wrongnode'/status --output-format json > /dev/null
+  8. [pve] pvesh get /nodes/wrongnode/status --output-format json > /dev/null
   9. [pve] echo ok
- 10. [pve] pvesh get /nodes/'pve'/status --output-format json > /dev/null
- 11. [pve] pvesh get /nodes/'pve'/storage/'bogus-storage'/content --output-format json > /dev/null
+ 10. [pve] pvesh get /nodes/pve/status --output-format json > /dev/null
+ 11. [pve] pvesh get /nodes/pve/storage/bogus-storage/content --output-format json > /dev/null
  12. [truenas] echo ok
  13. [truenas] midclt call pool.dataset.query '[["id","=","management/system"]]' '{"select":["id"]}'
  14. [pve] echo ok
@@ -413,14 +419,18 @@ Wizard result: config written
  16. [pve] echo ok
  17. [pve] zfs list -H -p -t snapshot -o name,creation -s creation -d 1 'tank/data'
  18. [pve] echo ok
- 19. [pve] tail -n 200 '/var/log/nope.log'
+ 19. [pve] if test -r '/var/log/nope.log'; then (grep -E '^=== ' '/var/log/nope.log' || [ $? -eq 1 ]) | tail -n 200; else exit 2; fi; printf '
+=== restoreguard timezone %s ===
+' "$(date +%:z)"
  20. [pve] echo ok
- 21. [pve] tail -n 200 '/var/log/offsite-sync.log'
+ 21. [pve] if test -r '/var/log/offsite-sync.log'; then (grep -E '^=== ' '/var/log/offsite-sync.log' || [ $? -eq 1 ]) | tail -n 200; else exit 2; fi; printf '
+=== restoreguard timezone %s ===
+' "$(date +%:z)"
  22. [pve] rclone about badremote: --json > /dev/null
  23. [nas] echo ok
  24. [nas] BORG_PASSCOMMAND='cat /root/.wrong-pass' borg list --short '/backups/borg' > /dev/null
  25. [nas] echo ok
- 26. [nas] restic -r '/mnt/restic-repo' --password-file '/root/.restic-pass' cat config > /dev/null
+ 26. [nas] restic -r '/mnt/restic-repo' --password-file '/root/.restic-pass' --no-lock cat config > /dev/null
  27. [nas] restic -r '/mnt/restic-repo' --password-file '/root/.restic-pass' --no-lock dump latest '/nope.conf' | wc -c
  28. [nas] echo ok
  29. [nas] find '/nope' \( -name '*-wal' -o -name '*-shm' \) -type f -printf '%P\n' | head -50
@@ -433,7 +443,7 @@ Wizard result: config written
  36. [hypervisor] echo ok
  37. [hypervisor] command -v smartctl > /dev/null 2>&1 || { echo missing-tool; exit 0; }; [ -n "$(smartctl --scan 2>/dev/null)" ] && echo ok || echo no-disks
  38. [pve] echo ok
- 39. [pve] notkubectl get --raw=/readyz > /dev/null
+ 39. [pve] k0s kubectl get --raw=/readyz > /dev/null
  40. [pve] echo ok
  41. [pve] kubectl get --raw=/readyz > /dev/null
  42. [pve] kubectl get backups.velero.io -n 'wrong-namespace' -o json > /dev/null

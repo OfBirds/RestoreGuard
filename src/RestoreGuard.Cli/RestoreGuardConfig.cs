@@ -168,22 +168,32 @@ public sealed record RestoreGuardConfig(
         return new ResolvedReporting(reporting, Path.GetDirectoryName(Path.GetFullPath(path))!);
     }
 
-    /// <summary>Catches configs that would produce garbage SSH errors mid-run —
-    /// above all empty host/path fields (a half-answered wizard, a hand-edit typo).</summary>
+    /// <summary>Catches configs that would produce garbage SSH errors mid-run (empty
+    /// host/path fields above all: a half-answered wizard, a hand-edit typo), and values
+    /// that would make a remote command do something else than read. Every setting that
+    /// reaches a command must pass one of the <see cref="Shell"/> rules here.</summary>
     public IReadOnlyList<string> Validate()
     {
         var errors = new List<string>();
+        void Check(string setting, string? problem)
+        {
+            if (problem is not null) errors.Add($"{setting} {problem}");
+        }
+        void CheckIfSet(string setting, string? value, Func<string?, string?> problem)
+        {
+            if (!string.IsNullOrWhiteSpace(value)) Check(setting, problem(value));
+        }
 
         foreach (var (h, i) in DockerHosts.Select((h, i) => (h, i)))
         {
-            if (string.IsNullOrWhiteSpace(h.Alias))
-                errors.Add($"dockerHosts[{i}].alias is empty.");
+            Check($"dockerHosts[{i}].alias", Shell.DestinationProblem(h.Alias));
+            Check($"dockerHosts[{i}].dockerPath", Shell.DockerProblem(h.DockerPath));
         }
 
         foreach (var (db, i) in (LogicalDbBackups ?? []).Select((db, i) => (db, i)))
         {
-            if (string.IsNullOrWhiteSpace(db.Host)) errors.Add($"logicalDbBackups[{i}].host is empty.");
-            if (string.IsNullOrWhiteSpace(db.Path)) errors.Add($"logicalDbBackups[{i}].path is empty.");
+            Check($"logicalDbBackups[{i}].host", Shell.DestinationProblem(db.Host));
+            Check($"logicalDbBackups[{i}].path", Shell.ArgumentProblem(db.Path));
             // Coverage is judged against the containers found on dockerHosts, so a host
             // that is not listed there would pass without a single database being checked.
             if (db.CoversHosts.Count == 0)
@@ -197,27 +207,27 @@ public sealed record RestoreGuardConfig(
 
         foreach (var (n, i) in (PveNodes ?? []).Select((n, i) => (n, i)))
         {
-            if (string.IsNullOrWhiteSpace(n.Alias)) errors.Add($"pveNodes[{i}].alias is empty.");
-            if (string.IsNullOrWhiteSpace(n.Node)) errors.Add($"pveNodes[{i}].node is empty.");
+            Check($"pveNodes[{i}].alias", Shell.DestinationProblem(n.Alias));
+            Check($"pveNodes[{i}].node", Shell.NameProblem(n.Node));
+            foreach (var (storage, j) in (n.BackupStorages ?? []).Select((s, j) => (s, j)))
+                Check($"pveNodes[{i}].backupStorages[{j}]", Shell.NameProblem(storage));
         }
         // 0 = not set: 0.1.16 and older wrote it when `r` (reporting) rewrote a config without it.
         if (PbsMaxSnapshotAgeHours < 0) errors.Add("pbsMaxSnapshotAgeHours must be positive.");
 
-        if (TrueNas is { } tn && string.IsNullOrWhiteSpace(tn.Alias))
-            errors.Add("trueNas.alias is empty.");
-        if (TrueNas is { } trueNas && trueNas.MaxRunAgeHours <= 0)
-            errors.Add("trueNas.maxRunAgeHours must be positive.");
+        if (TrueNas is { } trueNas)
+        {
+            Check("trueNas.alias", Shell.DestinationProblem(trueNas.Alias));
+            if (trueNas.MaxRunAgeHours <= 0) errors.Add("trueNas.maxRunAgeHours must be positive.");
+        }
 
         foreach (var (h, i) in (SmartHosts ?? []).Select((h, i) => (h, i)))
-        {
-            if (string.IsNullOrWhiteSpace(h))
-                errors.Add($"smartHosts[{i}] is empty.");
-        }
+            Check($"smartHosts[{i}]", Shell.DestinationProblem(h));
 
         foreach (var (s, i) in (FileBackups ?? []).Select((s, i) => (s, i)))
         {
             if (string.IsNullOrWhiteSpace(s.Name)) errors.Add($"fileBackups[{i}].name is empty.");
-            if (string.IsNullOrWhiteSpace(s.Alias)) errors.Add($"fileBackups[{i}].alias is empty.");
+            Check($"fileBackups[{i}].alias", Shell.DestinationProblem(s.Alias));
             var kindError = s.Kind switch
             {
                 "restic" or "borg" when string.IsNullOrWhiteSpace(s.Repo) || string.IsNullOrWhiteSpace(s.PasswordFile) =>
@@ -229,6 +239,12 @@ public sealed record RestoreGuardConfig(
                 _ => $"fileBackups[{i}].kind '{s.Kind}' is unknown (restic, borg, kopia, dir, haos, snapper).",
             };
             if (kindError is not null) errors.Add(kindError);
+            CheckIfSet($"fileBackups[{i}].repo", s.Repo, Shell.RepositoryProblem);
+            CheckIfSet($"fileBackups[{i}].passwordFile", s.PasswordFile, Shell.ArgumentProblem);
+            CheckIfSet($"fileBackups[{i}].path", s.Path, Shell.ArgumentProblem);
+            CheckIfSet($"fileBackups[{i}].snapperConfig", s.SnapperConfig, Shell.ArgumentProblem);
+            CheckIfSet($"fileBackups[{i}].canaryPath", s.CanaryPath, CanaryProblem);
+            if (s.Vmid <= 0) errors.Add($"fileBackups[{i}].vmid must be positive.");
             if (!string.IsNullOrWhiteSpace(s.CanaryPath) && s.Kind is not ("restic" or "borg"))
                 errors.Add($"fileBackups[{i}].canaryPath is only supported for restic and borg (kind is '{s.Kind}').");
         }
@@ -236,8 +252,10 @@ public sealed record RestoreGuardConfig(
         foreach (var (z, i) in (ZfsReplications ?? []).Select((z, i) => (z, i)))
         {
             if (string.IsNullOrWhiteSpace(z.Name)) errors.Add($"zfsReplications[{i}].name is empty.");
-            if (string.IsNullOrWhiteSpace(z.SourceAlias)) errors.Add($"zfsReplications[{i}].sourceAlias is empty.");
-            if (string.IsNullOrWhiteSpace(z.SourceDataset)) errors.Add($"zfsReplications[{i}].sourceDataset is empty.");
+            Check($"zfsReplications[{i}].sourceAlias", Shell.DestinationProblem(z.SourceAlias));
+            Check($"zfsReplications[{i}].sourceDataset", Shell.ArgumentProblem(z.SourceDataset));
+            CheckIfSet($"zfsReplications[{i}].targetAlias", z.TargetAlias, Shell.DestinationProblem);
+            CheckIfSet($"zfsReplications[{i}].targetDataset", z.TargetDataset, Shell.ArgumentProblem);
             // Target comes as a pair or not at all — half a target silently checks nothing.
             if (string.IsNullOrWhiteSpace(z.TargetAlias) != string.IsNullOrWhiteSpace(z.TargetDataset))
                 errors.Add($"zfsReplications[{i}] needs BOTH targetAlias and targetDataset (or neither for snapshot-only).");
@@ -246,36 +264,42 @@ public sealed record RestoreGuardConfig(
         foreach (var (o, i) in (OffsiteJobs ?? []).Select((o, i) => (o, i)))
         {
             if (string.IsNullOrWhiteSpace(o.Name)) errors.Add($"offsiteJobs[{i}].name is empty.");
-            if (string.IsNullOrWhiteSpace(o.Alias)) errors.Add($"offsiteJobs[{i}].alias is empty.");
-            if (string.IsNullOrWhiteSpace(o.LogPath)) errors.Add($"offsiteJobs[{i}].logPath is empty.");
+            Check($"offsiteJobs[{i}].alias", Shell.DestinationProblem(o.Alias));
+            Check($"offsiteJobs[{i}].logPath", Shell.ArgumentProblem(o.LogPath));
+            CheckIfSet($"offsiteJobs[{i}].rcloneRemote", o.RcloneRemote, Shell.RcloneRemoteProblem);
             if (o.MaxRunAgeHours <= 0) errors.Add($"offsiteJobs[{i}].maxRunAgeHours must be positive.");
         }
 
         foreach (var (s, i) in (SqliteBackupDirs ?? []).Select((s, i) => (s, i)))
         {
             if (string.IsNullOrWhiteSpace(s.Name)) errors.Add($"sqliteBackupDirs[{i}].name is empty.");
-            if (string.IsNullOrWhiteSpace(s.Alias)) errors.Add($"sqliteBackupDirs[{i}].alias is empty.");
-            if (string.IsNullOrWhiteSpace(s.Path)) errors.Add($"sqliteBackupDirs[{i}].path is empty.");
+            Check($"sqliteBackupDirs[{i}].alias", Shell.DestinationProblem(s.Alias));
+            Check($"sqliteBackupDirs[{i}].path", Shell.ArgumentProblem(s.Path));
         }
 
-        if (PbsOffsite is { } off && string.IsNullOrWhiteSpace(off.Alias))
-            errors.Add("pbsOffsite.alias is empty.");
-        if (PbsOffsite is { } pbsOffsite && pbsOffsite.MaxRunAgeHours <= 0)
-            errors.Add("pbsOffsite.maxRunAgeHours must be positive.");
-        if (PbsMaintenance is { } pm && string.IsNullOrWhiteSpace(pm.ExecAlias))
-            errors.Add("pbsMaintenance.execAlias is empty.");
+        if (PbsOffsite is { } off)
+        {
+            Check("pbsOffsite.alias", Shell.DestinationProblem(off.Alias));
+            Check("pbsOffsite.logPath", Shell.ArgumentProblem(off.LogPath));
+            Check("pbsOffsite.rcloneRemote", Shell.RcloneRemoteProblem(off.RcloneRemote));
+            if (off.MaxRunAgeHours <= 0) errors.Add("pbsOffsite.maxRunAgeHours must be positive.");
+        }
+        if (PbsMaintenance is { } pm)
+        {
+            Check("pbsMaintenance.execAlias", Shell.DestinationProblem(pm.ExecAlias));
+            Check("pbsMaintenance.datastore", Shell.NameProblem(pm.Datastore));
+            if (pm.ContainerId <= 0) errors.Add("pbsMaintenance.containerId must be positive.");
+            foreach (var (id, i) in (pm.HostBackups ?? []).Select((id, i) => (id, i)))
+                Check($"pbsMaintenance.hostBackups[{i}]", Shell.NameProblem(id));
+        }
 
         if (DashboardDrift is { } dd)
         {
-            if (string.IsNullOrWhiteSpace(dd.K3sMasterAlias))
-                errors.Add("dashboardDrift.k3sMasterAlias is empty.");
+            Check("dashboardDrift.k3sMasterAlias", Shell.DestinationProblem(dd.K3sMasterAlias));
             if (dd.DashboardHostAliases.Count == 0)
                 errors.Add("dashboardDrift.dashboardHostAliases is empty, so no container would be checked.");
             foreach (var (h, i) in dd.DashboardHostAliases.Select((h, i) => (h, i)))
-            {
-                if (string.IsNullOrWhiteSpace(h))
-                    errors.Add($"dashboardDrift.dashboardHostAliases[{i}] is empty.");
-            }
+                Check($"dashboardDrift.dashboardHostAliases[{i}]", Shell.DestinationProblem(h));
         }
 
         var kubernetesNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -283,10 +307,10 @@ public sealed record RestoreGuardConfig(
         {
             if (string.IsNullOrWhiteSpace(cluster.Name)) errors.Add($"kubernetesClusters[{i}].name is empty.");
             else if (!kubernetesNames.Add(cluster.Name)) errors.Add($"kubernetesClusters[{i}].name '{cluster.Name}' is duplicated.");
-            if (string.IsNullOrWhiteSpace(cluster.Alias)) errors.Add($"kubernetesClusters[{i}].alias is empty.");
-            if (string.IsNullOrWhiteSpace(cluster.Kubectl)) errors.Add($"kubernetesClusters[{i}].kubectl is empty.");
-            if (cluster.VeleroNamespace is { } ns && !IsKubernetesNamespace(ns))
-                errors.Add($"kubernetesClusters[{i}].veleroNamespace '{ns}' is not a valid Kubernetes namespace.");
+            Check($"kubernetesClusters[{i}].alias", Shell.DestinationProblem(cluster.Alias));
+            Check($"kubernetesClusters[{i}].kubectl", Shell.KubectlProblem(cluster.Kubectl));
+            if (cluster.VeleroNamespace is { } ns)
+                Check($"kubernetesClusters[{i}].veleroNamespace '{ns}'", NamespaceProblem(ns));
             if (cluster.VeleroNamespace is null && !cluster.CheckWorkloads)
                 errors.Add($"kubernetesClusters[{i}] disables both Velero and workload checks, so it would audit nothing.");
             if (cluster.MaxBackupAgeHours <= 0) errors.Add($"kubernetesClusters[{i}].maxBackupAgeHours must be positive.");
@@ -343,25 +367,28 @@ public sealed record RestoreGuardConfig(
 
         if (Plex is { } plex)
         {
-            if (string.IsNullOrWhiteSpace(plex.Alias)) errors.Add("plex.alias is empty.");
-            // Absolute paths only: a relative one would resolve against the SSH
-            // user's home and quietly audit the wrong place.
-            if (string.IsNullOrWhiteSpace(plex.DataDir)) errors.Add("plex.dataDir is empty.");
-            else if (!plex.DataDir.StartsWith('/')) errors.Add($"plex.dataDir '{plex.DataDir}' must be an absolute path.");
-            if (plex.BackupDir is { } backupDir && !backupDir.StartsWith('/'))
-                errors.Add($"plex.backupDir '{backupDir}' must be an absolute path (null = Plex's default).");
+            Check("plex.alias", Shell.DestinationProblem(plex.Alias));
+            Check("plex.dataDir", FullPathProblem(plex.DataDir));
+            if (plex.BackupDir is not null) Check("plex.backupDir", FullPathProblem(plex.BackupDir));
             if (plex.MaxBackupAgeDays <= 0) errors.Add("plex.maxBackupAgeDays must be positive.");
         }
 
         return errors;
     }
 
-    private static bool IsKubernetesNamespace(string value)
-    {
-        if (value.Length is < 1 or > 63 || value[0] == '-' || value[^1] == '-')
-            return false;
-        return value.All(c => (c is >= 'a' and <= 'z') || char.IsAsciiDigit(c) || c == '-');
-    }
+    internal static string? NamespaceProblem(string? value) =>
+        value is { Length: >= 1 and <= 63 } && value[0] != '-' && value[^1] != '-'
+        && value.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-')
+            ? null : "is not a valid Kubernetes namespace.";
+
+    /// <summary>A relative path would resolve against the SSH user's home and quietly
+    /// audit the wrong place.</summary>
+    internal static string? FullPathProblem(string? value) =>
+        Shell.ArgumentProblem(value) ?? (value![0] == '/' ? null : "must be an absolute path.");
+
+    /// <summary>borg gets the path without its leading slash.</summary>
+    internal static string? CanaryProblem(string? value) =>
+        Shell.ArgumentProblem(value) ?? Shell.ArgumentProblem(value!.TrimStart('/'));
 
     /// <summary>The accepted findings. Adds any problem to <paramref name="errors"/>: an
     /// entry with a misspelled "expires" would silently hide its finding forever.</summary>
