@@ -91,13 +91,20 @@ public sealed class DashboardProvider
         if (result.ExitCode != 0)
             return new DashboardRegistry { IsReachable = false };
 
-        var services = ParseServicesFromYaml(result.StdOut);
         return new DashboardRegistry
         {
             IsReachable = true,
-            Services = services
+            Services = await Task.WhenAll(ParseServicesFromYaml(result.StdOut).Select(WithAddressAsync))
         };
     }
+
+    /// <summary>Looks up tiles that call their machine by name. Only those with a port of
+    /// their own: otherwise the name is mostly that of a reverse proxy, which says nothing
+    /// about the container behind it.</summary>
+    private static async Task<DashboardService> WithAddressAsync(DashboardService service) =>
+        Uri.TryCreate(service.Url, UriKind.Absolute, out var url) && url is { HostNameType: UriHostNameType.Dns, IsDefaultPort: false }
+            ? service with { Address = await SshProvider.AddressAsync(url.Host, default) }
+            : service;
 
     public static List<DashboardService> ParseServicesFromYaml(string yaml)
     {
@@ -180,7 +187,8 @@ public sealed class DashboardProvider
             });
         }
 
-        return (new DockerHost { IpAddress = ip, Containers = containers }, null);
+        var address = (await _ssh.ResolveAsync(alias)).Split(' ')[0];
+        return (new DockerHost { IpAddress = ip, Address = address, Containers = containers }, null);
     }
 
     private static List<PublishedPort> ParsePublishedPorts(string portsStr)

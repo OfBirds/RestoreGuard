@@ -46,7 +46,9 @@ public sealed class StorageCapacityCheck(StorageCapacityOptions options) : IChec
                 yield return new Finding(
                     "storage/unhealthy", Severity.Red, storage.Name, storage.Host,
                     $"Storage '{storage.Name}' reports state '{storage.Health}'.",
-                    "A degraded/faulted pool or errored scrub means redundancy (or data) is already compromised — investigate now.");
+                    storage.Health.StartsWith("FAILED", StringComparison.Ordinal) // only SMART says this
+                        ? "If the reason is the temperature, the drive needs cooling, not replacing. Otherwise copy off what is only on this disk, then replace it."
+                        : "A degraded/faulted pool or errored scrub means redundancy (or data) is already compromised — investigate now.");
                 continue;
             }
 

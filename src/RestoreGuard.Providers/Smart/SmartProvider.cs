@@ -44,7 +44,7 @@ public sealed class SmartProvider(ISshProvider ssh)
                 if (doc.RootElement.TryGetProperty("smart_status", out var status)
                     && status.TryGetProperty("passed", out var passed))
                 {
-                    health = passed.GetBoolean() ? "PASSED" : "FAILED";
+                    health = passed.GetBoolean() ? "PASSED" : "FAILED" + NvmeReasons(status);
                 }
             }
             catch (JsonException)
@@ -62,5 +62,22 @@ public sealed class SmartProvider(ISshProvider ssh)
         }
 
         return targets;
+    }
+
+    /// <summary>The bits of "Critical Warning" in the NVMe specification, lowest first.</summary>
+    private static readonly string[] NvmeWarnings =
+    [
+        "spare area almost used up", "temperature out of range", "too many media or internal errors",
+        "read-only", "power-loss protection failed", "persistent memory unreliable",
+    ];
+
+    /// <summary>An NVMe drive also fails its health check while it is too hot. Without the
+    /// reason that reads like a dying disk.</summary>
+    private static string NvmeReasons(JsonElement status)
+    {
+        if (!status.TryGetProperty("nvme", out var nvme) || !nvme.TryGetProperty("value", out var value) || !value.TryGetInt32(out var bits))
+            return "";
+        var reasons = NvmeWarnings.Where((_, bit) => (bits >> bit & 1) == 1).ToList();
+        return reasons.Count > 0 ? $" ({string.Join(", ", reasons)})" : "";
     }
 }

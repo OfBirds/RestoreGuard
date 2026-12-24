@@ -87,6 +87,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cloud-sync tasks of a dataset in `excludeDatasets` showed up in the audit.
 - A config that is not valid JSON, or points at a missing suppressions file, gets
   a message and exit 2 instead of a stack trace.
+- **The dashboard check missed tiles of hosts given as SSH aliases.** It compared the
+  address in the tile with the alias, so containers that do have a tile were reported.
+  It now knows the address an alias leads to, and looks up other names in tiles.
+- A drive that failed SMART only because it was too hot looked like a dying one. For
+  NVMe drives the finding now names the reason, and says what to do.
 - The dashboard check ignored a Docker host it could not read. That is now a
   provider error, so the report is partial.
 - Setting up reporting or the dashboard check from the menu keeps an explicit
