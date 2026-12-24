@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text.Json;
 using RestoreGuard.Core.Model;
@@ -14,15 +16,26 @@ namespace RestoreGuard.Providers.FileBackups;
 /// must be restorable from the LATEST snapshot — proof the repo actually restores,
 /// not just that snapshots exist.</summary>
 public sealed record FileBackupSource(
+    [Description("Name for this source in the report.")]
     string Name,
+    [Description("restic and borg need repo and passwordFile, dir needs path, haos needs vmid, snapper needs snapperConfig, kopia needs nothing more (connect the repository once on the host).")]
+    [AllowedValues("restic", "borg", "kopia", "dir", "haos", "snapper")]
     string Kind,
+    [Description("The machine to read it from; for haos, the Proxmox VE host. " + ConfigText.SshDestination)]
     string Alias,
+    [Description("restic, borg: the repository, as you would pass it on that host.")]
     string? Repo = null,
+    [Description("restic, borg: a file on that host with the repository password. The password never leaves the host.")]
     string? PasswordFile = null,
+    [Description("dir: the folder that holds the archive files.")]
     string? Path = null,
+    [Description("haos: numeric id of the Home Assistant OS virtual machine. Its guest agent must be on.")]
     int? Vmid = null,
+    [Description("snapper: the snapper config name.")]
     string? SnapperConfig = null,
+    [Description("Age limit in hours for the newest backup.")]
     double MaxAgeHours = 26,
+    [Description("restic, borg, optional: a small file that is always in the backup. Every audit restores it from the newest snapshot, on the host, and counts its bytes.")]
     string? CanaryPath = null);
 
 /// <summary>

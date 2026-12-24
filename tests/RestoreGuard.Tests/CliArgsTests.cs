@@ -16,6 +16,7 @@ public class CliArgsTests
     [InlineData("audit")]
     [InlineData("doctor")]
     [InlineData("init")]
+    [InlineData("schema")]
     public void VerbsParse(string verb)
     {
         var parsed = CliArgs.Parse([verb]);
@@ -63,6 +64,16 @@ public class CliArgsTests
     public void HelpAliasesParse(string arg)
     {
         Assert.Equal("help", CliArgs.Parse([arg]).Command);
+    }
+
+    [Fact]
+    public void SchemaTakesOneFileName()
+    {
+        Assert.Equal("config", CliArgs.Parse(["schema"]).Schema);
+        Assert.Equal("suppressions", CliArgs.Parse(["schema", "suppressions"]).Schema);
+        Assert.Contains("nope", CliArgs.Parse(["schema", "nope"]).Error);
+        Assert.Contains("config", CliArgs.Parse(["schema", "reporting", "config"]).Error);
+        Assert.Contains("suppressions", CliArgs.Parse(["audit", "suppressions"]).Error);
     }
 
     [Fact]

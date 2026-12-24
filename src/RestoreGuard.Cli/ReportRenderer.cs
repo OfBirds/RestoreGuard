@@ -5,7 +5,7 @@ namespace RestoreGuard.Cli;
 
 public static class ReportRenderer
 {
-    public static void Render(Report report, LabInventory inventory)
+    public static void Render(Report report, LabInventory inventory, Coverage coverage)
     {
         Console.WriteLine($"RestoreGuard audit — {report.GeneratedAt:u}");
         Console.WriteLine($"{inventory.Services.Count} services, {inventory.Backups.Count} backup artifacts inspected.");
@@ -23,6 +23,8 @@ public static class ReportRenderer
         }
 
         Console.WriteLine(Summary(report, inventory));
+        if (coverage.NotConfigured.Count > 0)
+            Console.WriteLine($"Not checked (no config section): {string.Join(", ", coverage.NotConfigured)}.");
 
         if (report.SuppressedFindings.Count > 0)
         {

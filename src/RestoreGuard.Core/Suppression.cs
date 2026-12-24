@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace RestoreGuard.Core;
 
 /// <summary>
@@ -6,12 +8,19 @@ namespace RestoreGuard.Core;
 /// and a suppression whose premise no longer holds must fail loud, not silently hide.
 /// </summary>
 public sealed record Suppression(
+    [Description("The finding's host, exactly as the report shows it.")]
     string Host,
+    [Description("The finding's service, exactly as the report shows it.")]
     string Service,
+    [Description("The finding's rule id, for example db-backup/uncovered.")]
     string RuleId,
+    [Description("Why the owner accepts this risk, in the owner's words.")]
     string Reason,
+    [Description("The day the owner decided.")]
     DateOnly DecidedOn,
+    [Description("Review date. After it the finding comes back.")]
     DateOnly? Expires = null,
+    [Description("What should reopen the decision.")]
     string? RetriggerCondition = null)
 {
     public bool Matches(Finding finding, DateOnly today) =>

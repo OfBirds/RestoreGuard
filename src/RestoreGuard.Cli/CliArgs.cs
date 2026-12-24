@@ -1,7 +1,8 @@
 namespace RestoreGuard.Cli;
 
-/// <summary>Parsed command line. Command is one of: audit, doctor, help, interactive.</summary>
-public sealed record ParsedArgs(string Command, string ConfigPath, bool Json, string? Error = null);
+/// <summary>Parsed command line. Command is one of: audit, doctor, init, schema, help,
+/// version, interactive. Schema names the file whose schema to print.</summary>
+public sealed record ParsedArgs(string Command, string ConfigPath, bool Json, string? Error = null, string Schema = "config");
 
 public static class CliArgs
 {
@@ -10,13 +11,17 @@ public static class CliArgs
         string? command = null;
         var configPath = "restoreguard.json";
         var json = false;
+        string? schema = null;
 
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
             {
-                case "audit" or "doctor" or "init" when command is null:
+                case "audit" or "doctor" or "init" or "schema" when command is null:
                     command = args[i];
+                    break;
+                case var name when command == "schema" && schema is null && ConfigJson.Schemas.ContainsKey(name):
+                    schema = name;
                     break;
                 case "help" or "--help" or "-h":
                     return new ParsedArgs("help", configPath, json);
@@ -38,7 +43,7 @@ public static class CliArgs
         // Bare invocation → interactive (wizard or menu); flags without a verb → audit,
         // so `restoreguard --json` and `restoreguard -c lab.json` still do the obvious.
         command ??= args.Length == 0 ? "interactive" : "audit";
-        return new ParsedArgs(command, configPath, json);
+        return new ParsedArgs(command, configPath, json, Schema: schema ?? "config");
 
         ParsedArgs Fail(string message) => new("help", configPath, json, message);
     }

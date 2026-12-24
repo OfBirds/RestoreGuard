@@ -1,69 +1,142 @@
-using System.Text.Json;
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using RestoreGuard.Core;
+using RestoreGuard.Providers;
 using RestoreGuard.Providers.Docker;
-using RestoreGuard.Providers.Pve;
 using RestoreGuard.Providers.Kubernetes;
 using RestoreGuard.Providers.Plex;
+using RestoreGuard.Providers.Pve;
 using RestoreGuard.Providers.S3;
 
 namespace RestoreGuard.Cli;
 
+/// <summary>
+/// restoreguard.json. The descriptions here and on the section records are what
+/// `restoreguard schema` prints. A parameter without a default is a required setting.
+/// </summary>
 public sealed record RestoreGuardConfig(
-    IReadOnlyList<DockerHostConfig> DockerHosts,
-    IReadOnlyList<LogicalDbBackupConfig>? LogicalDbBackups,
-    IReadOnlyList<PveNodeConfig>? PveNodes,
-    double PbsMaxSnapshotAgeHours,
-    TrueNasCliConfig? TrueNas,
-    PbsOffsiteCliConfig? PbsOffsite,
-    PbsMaintenanceCliConfig? PbsMaintenance,
-    IReadOnlyList<string>? SmartHosts,
-    IReadOnlyList<RestoreGuard.Providers.FileBackups.FileBackupSource>? FileBackups,
-    string? SuppressionsFile,
-    IReadOnlyList<RestoreGuard.Providers.Zfs.ZfsReplicationConfig>? ZfsReplications = null,
-    IReadOnlyList<RestoreGuard.Providers.Offsite.OffsiteJobConfig>? OffsiteJobs = null,
-    IReadOnlyList<RestoreGuard.Providers.Sqlite.SqliteBackupDirConfig>? SqliteBackupDirs = null,
+    [Description("Docker hosts. Compares each container's declared compose mounts with its live mounts, and finds containers that run an outdated compose config.")]
+    IReadOnlyList<DockerHostConfig>? DockerHosts = null,
+    [Description("Scheduled database dump jobs, one entry per job. Dump files must be named <container>_<yyyyMMdd>.sql.gz.")]
+    IReadOnlyList<LogicalDbBackupConfig>? LogicalDbBackups = null,
+    [Description("Proxmox VE nodes. Every VM and container needs a fresh image backup (PBS or vzdump).")]
+    IReadOnlyList<PveNodeConfig>? PveNodes = null,
+    [Description("Age limit in hours for each guest's newest image backup.")]
+    double PbsMaxSnapshotAgeHours = 26,
+    [Description("One TrueNAS SCALE box: pool health and scrubs, capacity, snapshot freshness, cloud-sync tasks.")]
+    TrueNasCliConfig? TrueNas = null,
+    [Description("Legacy single-job form of offsiteJobs. Use offsiteJobs instead.")]
+    PbsOffsiteCliConfig? PbsOffsite = null,
+    [Description("One Proxmox Backup Server that runs in a container: garbage collection, verify jobs, sync jobs, host backups.")]
+    PbsMaintenanceCliConfig? PbsMaintenance = null,
+    [Description("SMART health of physical disks. SSH destinations of the machines that own the disks (hypervisors, bare metal): a VM only sees virtual disks.")]
+    IReadOnlyList<string>? SmartHosts = null,
+    [Description("File-level backup sources. Each one must hold a fresh backup: an empty repository or folder is RED.")]
+    IReadOnlyList<Providers.FileBackups.FileBackupSource>? FileBackups = null,
+    [Description("Path of the list of accepted findings, relative to this file. Its shape: restoreguard schema suppressions.")]
+    string? SuppressionsFile = null,
+    [Description("ZFS datasets outside TrueNAS. The source must keep getting snapshots and, when a target is set, the replica must keep up.")]
+    IReadOnlyList<Providers.Zfs.ZfsReplicationConfig>? ZfsReplications = null,
+    [Description("Scheduled off-site sync jobs, one entry per script. The script must log '=== <yyyy-MM-dd HH:mm> <host> sync start ===' and '=== sync finished rc=N ==='.")]
+    IReadOnlyList<Providers.Offsite.OffsiteJobConfig>? OffsiteJobs = null,
+    [Description("Plain-copy (rsync, cp) backup folders of app data. Scanned recursively for -wal and -shm files, which prove a database was copied while open.")]
+    IReadOnlyList<Providers.Sqlite.SqliteBackupDirConfig>? SqliteBackupDirs = null,
     // Report destinations live in their OWN self-contained file (default the wizard
     // writes: reporting.json) so the SAME file can be handed to another tool — e.g.
     // HCC reads it to connect to the exact same folder/bucket/DB and pull the reports
-    // RestoreGuard wrote there. Path relative to this config. The inline `Reporting`
-    // section still works but is the legacy form; the wizard writes the file.
+    // RestoreGuard wrote there. The inline `Reporting` section is the legacy form.
+    [Description("Path of the file that says where reports are delivered, relative to this file. Its shape: restoreguard schema reporting. Omit it and reports go to a per-user folder.")]
     string? ReportingFile = null,
+    [Description("Legacy inline form of reportingFile. Set one or the other, not both.")]
     ReportingConfig? Reporting = null,
+    [Description("Checks that running containers with published ports are listed in the Homepage dashboard on k3s.")]
     DashboardDriftCliConfig? DashboardDrift = null,
+    [Description("Kubernetes or K3s clusters: node and deployment health, and a Velero backup for every bound volume claim.")]
     IReadOnlyList<KubernetesClusterConfig>? KubernetesClusters = null,
+    [Description("S3-compatible buckets that hold backups: versioning, Object Lock, and optionally the newest object's age. Read with signed GET requests from the machine that runs restoreguard.")]
     IReadOnlyList<S3BucketConfig>? ObjectStorageBuckets = null,
+    [Description("One Plex Media Server: its own scheduled database backup must be fresh and not empty.")]
     PlexConfig? Plex = null)
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
+    public const string NothingToAudit =
+        "Nothing to audit: every section of the config is optional, but at least one has to check something "
+        + "(`restoreguard schema` describes them).";
 
-    public static RestoreGuardConfig Load(string path)
+    [JsonPropertyOrder(-1)] // written first, like the parameter it replaces
+    public IReadOnlyList<DockerHostConfig> DockerHosts { get; init; } = DockerHosts ?? [];
+
+    /// <summary>The sections that would check something and are absent. pbsOffsite is the
+    /// older form of offsiteJobs: either one covers off-site jobs.</summary>
+    public IReadOnlyList<string> NotConfigured() =>
+    [
+        .. new (string Section, bool Present)[]
+        {
+            ("dockerHosts", DockerHosts.Count > 0),
+            ("logicalDbBackups", LogicalDbBackups is { Count: > 0 }),
+            ("pveNodes", PveNodes is { Count: > 0 }),
+            ("trueNas", TrueNas is not null),
+            ("pbsMaintenance", PbsMaintenance is not null),
+            ("smartHosts", SmartHosts is { Count: > 0 }),
+            ("fileBackups", FileBackups is { Count: > 0 }),
+            ("zfsReplications", ZfsReplications is { Count: > 0 }),
+            ("offsiteJobs", OffsiteJobs is { Count: > 0 } || PbsOffsite is not null),
+            ("sqliteBackupDirs", SqliteBackupDirs is { Count: > 0 }),
+            ("dashboardDrift", DashboardDrift is not null),
+            ("kubernetesClusters", KubernetesClusters is { Count: > 0 }),
+            ("objectStorageBuckets", ObjectStorageBuckets is { Count: > 0 }),
+            ("plex", Plex is not null),
+        }.Where(s => !s.Present).Select(s => s.Section),
+    ];
+
+    /// <summary>Reads the config and the files it points at. Returns null, with every
+    /// problem in <paramref name="errors"/>, unless all of it is usable.</summary>
+    public static RestoreGuardConfig? Load(string path, List<string> errors)
     {
-        var config = JsonSerializer.Deserialize<RestoreGuardConfig>(File.ReadAllText(path), JsonOptions)
-            ?? throw new InvalidOperationException($"Config {path} deserialized to null.");
-        return config with { DockerHosts = config.DockerHosts ?? [] };
+        if (!File.Exists(path))
+        {
+            errors.Add($"Config not found: {path} (run bare `restoreguard` for guided setup, or pass -c <path>).");
+            return null;
+        }
+
+        if (ConfigJson.Read<RestoreGuardConfig>(path, root: "", errors) is not { } config)
+            return null;
+        errors.AddRange(config.Validate());
+        // These two resolve against the config's directory, which Validate() does not know.
+        var configDir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        config.LoadReporting(configDir, errors);
+        config.LoadSuppressions(configDir, errors);
+        return errors.Count == 0 ? config : null;
     }
 
-    /// <summary>Loads and validates; prints errors + the fix hint and returns null on problems.</summary>
+    /// <summary>Same, but throws: for callers that know the config is good.</summary>
+    public static RestoreGuardConfig Load(string path)
+    {
+        var errors = new List<string>();
+        return Load(path, errors) ?? throw new InvalidDataException(string.Join(Environment.NewLine, errors));
+    }
+
+    /// <summary>Same, but prints the problems and the fix hint.</summary>
     public static RestoreGuardConfig? LoadValidated(string path)
     {
-        var config = Load(path);
-        var errors = config.Validate().ToList();
-        // Validate the separate reporting file too (it isn't reachable from the
-        // parameterless Validate(), which has no directory to resolve it against).
-        config.LoadReporting(Path.GetDirectoryName(Path.GetFullPath(path))!, errors);
-        if (errors.Count == 0)
-            return config;
+        var errors = new List<string>();
+        var config = Load(path, errors);
+        if (config is null)
+            PrintProblems(path, errors);
+        return config;
+    }
 
+    public static void PrintProblems(string path, IReadOnlyList<string> errors)
+    {
+        if (!File.Exists(path))
+        {
+            Console.Error.WriteLine(errors[0]);
+            return;
+        }
         Console.Error.WriteLine($"Config {path} has problems:");
         foreach (var e in errors)
             Console.Error.WriteLine($"  - {e}");
-        Console.Error.WriteLine("Fix the file by hand, or run `restoreguard init` to redo guided setup.");
-        return null;
+        Console.Error.WriteLine("Fix the file by hand (`restoreguard schema` prints every setting), or run `restoreguard init` to redo guided setup.");
     }
 
     /// <summary>
@@ -90,16 +163,7 @@ public sealed record RestoreGuardConfig(
             return new ResolvedReporting(null, configDir);
         }
 
-        ReportingConfig? reporting;
-        try
-        {
-            reporting = JsonSerializer.Deserialize<ReportingConfig>(File.ReadAllText(path), JsonOptions);
-        }
-        catch (JsonException ex)
-        {
-            errors.Add($"reportingFile {path} is not valid JSON: {ex.Message}");
-            return new ResolvedReporting(null, configDir);
-        }
+        var reporting = ConfigJson.Read<ReportingConfig>(path, root: "reporting", errors);
         reporting?.Validate(errors);
         return new ResolvedReporting(reporting, Path.GetDirectoryName(Path.GetFullPath(path))!);
     }
@@ -120,6 +184,13 @@ public sealed record RestoreGuardConfig(
         {
             if (string.IsNullOrWhiteSpace(db.Host)) errors.Add($"logicalDbBackups[{i}].host is empty.");
             if (string.IsNullOrWhiteSpace(db.Path)) errors.Add($"logicalDbBackups[{i}].path is empty.");
+            // Coverage is judged against the containers found on dockerHosts, so a host
+            // that is not listed there would pass without a single database being checked.
+            if (db.CoversHosts.Count == 0)
+                errors.Add($"logicalDbBackups[{i}].coversHosts is empty, so this job would check nothing.");
+            foreach (var host in db.CoversHosts.Except(DockerHosts.Select(h => h.Alias), StringComparer.OrdinalIgnoreCase))
+                errors.Add($"logicalDbBackups[{i}].coversHosts: '{host}' is not an alias in dockerHosts, so none of its databases would be checked. "
+                    + "Add it there, or watch only the dump folder with fileBackups (kind dir).");
             if (db.Method is not ("pg_dumpall" or "mysqldump" or "mongodump"))
                 errors.Add($"logicalDbBackups[{i}].method '{db.Method}' is unknown (pg_dumpall, mysqldump, mongodump).");
         }
@@ -129,6 +200,8 @@ public sealed record RestoreGuardConfig(
             if (string.IsNullOrWhiteSpace(n.Alias)) errors.Add($"pveNodes[{i}].alias is empty.");
             if (string.IsNullOrWhiteSpace(n.Node)) errors.Add($"pveNodes[{i}].node is empty.");
         }
+        // 0 = not set: 0.1.16 and older wrote it when `r` (reporting) rewrote a config without it.
+        if (PbsMaxSnapshotAgeHours < 0) errors.Add("pbsMaxSnapshotAgeHours must be positive.");
 
         if (TrueNas is { } tn && string.IsNullOrWhiteSpace(tn.Alias))
             errors.Add("trueNas.alias is empty.");
@@ -196,7 +269,9 @@ public sealed record RestoreGuardConfig(
         {
             if (string.IsNullOrWhiteSpace(dd.K3sMasterAlias))
                 errors.Add("dashboardDrift.k3sMasterAlias is empty.");
-            foreach (var (h, i) in (dd.DashboardHostAliases ?? []).Select((h, i) => (h, i)))
+            if (dd.DashboardHostAliases.Count == 0)
+                errors.Add("dashboardDrift.dashboardHostAliases is empty, so no container would be checked.");
+            foreach (var (h, i) in dd.DashboardHostAliases.Select((h, i) => (h, i)))
             {
                 if (string.IsNullOrWhiteSpace(h))
                     errors.Add($"dashboardDrift.dashboardHostAliases[{i}] is empty.");
@@ -288,53 +363,87 @@ public sealed record RestoreGuardConfig(
         return value.All(c => (c is >= 'a' and <= 'z') || char.IsAsciiDigit(c) || c == '-');
     }
 
-    public IReadOnlyList<Suppression> LoadSuppressions(string configDir)
+    /// <summary>The accepted findings. Adds any problem to <paramref name="errors"/>: an
+    /// entry with a misspelled "expires" would silently hide its finding forever.</summary>
+    public IReadOnlyList<Suppression> LoadSuppressions(string configDir, List<string> errors)
     {
         if (SuppressionsFile is null)
             return [];
         var path = Path.IsPathRooted(SuppressionsFile)
             ? SuppressionsFile
             : Path.Combine(configDir, SuppressionsFile);
-        return JsonSerializer.Deserialize<List<Suppression>>(File.ReadAllText(path), JsonOptions) ?? [];
+        if (!File.Exists(path))
+        {
+            errors.Add($"suppressionsFile not found: {path} (create it with an empty list, [], or remove the setting).");
+            return [];
+        }
+        return ConfigJson.Read<List<Suppression>>(path, root: "suppressions", errors) ?? [];
     }
 }
 
 public sealed record LogicalDbBackupConfig(
+    [Description("Where the dump files land. " + ConfigText.SshDestination)]
     string Host,
+    [Description("Folder that holds the dump files.")]
     string Path,
+    [Description("dockerHosts aliases whose database containers this job must dump.")]
     IReadOnlyList<string> CoversHosts,
+    [Description("Age limit in hours for each database's newest dump. 26 suits a nightly job.")]
     double MaxDumpAgeHours = 26,
+    [Description("The tool the job runs. A container whose engine needs another tool is RED: such a dump looks fine and cannot be restored.")]
+    [AllowedValues("pg_dumpall", "mysqldump", "mongodump")]
     string Method = "pg_dumpall",
+    [Description("true: the job dumps only containers with 'prod' in their name, 'staging' is skipped, and any other database container is RED. false: every running database container needs a dump.")]
     bool RequireProdNaming = true);
 
 public sealed record TrueNasCliConfig(
+    [Description(ConfigText.SshDestination + " Needs an admin user that can run midclt.")]
     string Alias,
-    IReadOnlyList<string> ExcludeDatasets,
+    [Description("Datasets (pool/dataset) the owner does not want audited. They are dropped, with their children, before anything looks at them.")]
+    IReadOnlyList<string>? ExcludeDatasets = null,
+    [Description("Age limit in hours for each dataset's newest automatic snapshot.")]
     double MaxSnapshotAgeHours = 26,
+    [Description("Age limit in hours for the last finished run of each cloud-sync task.")]
     double MaxSyncAgeHours = 26,
+    [Description("How many hours a cloud-sync task may keep running before it counts as stuck.")]
     double MaxRunAgeHours = 6);
 
 public sealed record PbsOffsiteCliConfig(
+    [Description("The machine that runs the sync. " + ConfigText.SshDestination)]
     string Alias,
+    [Description("Log file of the sync script, with the same markers as offsiteJobs.")]
     string LogPath,
+    [Description("rclone remote the datastore is copied to, for example 'onedrive:'.")]
     string RcloneRemote,
+    [Description("Name for this datastore in the report.")]
     string TargetName,
+    [Description("Age limit in hours for the last finished sync.")]
     double MaxSyncAgeHours = 26,
+    [Description("How many hours a sync may keep running before it counts as stuck.")]
     double MaxRunAgeHours = 6);
 
 public sealed record PbsMaintenanceCliConfig(
+    [Description("The Proxmox VE host that runs the PBS container (needs root, for pct exec). " + ConfigText.SshDestination)]
     string ExecAlias,
+    [Description("Numeric id of the PBS container on that host.")]
     int ContainerId,
+    [Description("Datastore name inside PBS.")]
     string Datastore,
+    [Description("Name for this server in the report, usually the Proxmox node name.")]
     string Host,
+    [Description("Age limit in days for the last garbage collection.")]
     double MaxGcAgeDays = 7,
+    [Description("Age limit in hours for the last finished verification, which must also have passed.")]
     double MaxVerifyAgeHours = 50,
+    [Description("Age limit in hours for the last PBS-to-PBS sync. Sync jobs are found automatically.")]
     double MaxSyncJobAgeHours = 26,
-    // proxmox-backup-client backup ids (usually hostnames) expected under host/
-    // in the datastore — bare-metal hosts backed up straight to PBS.
+    [Description("Backup ids (usually hostnames) of machines that back up straight to this datastore with proxmox-backup-client.")]
     IReadOnlyList<string>? HostBackups = null,
+    [Description("Age limit in hours for each of those host backups.")]
     double MaxHostBackupAgeHours = 26);
 
 public sealed record DashboardDriftCliConfig(
+    [Description("The k3s node to read the Homepage config from. " + ConfigText.SshDestination)]
     string K3sMasterAlias,
+    [Description("Docker hosts to scan for containers with published ports. SSH destinations.")]
     IReadOnlyList<string> DashboardHostAliases);

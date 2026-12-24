@@ -10,7 +10,7 @@ CI job plus the exit codes and `--json` cover the "audit me every night" case.
 |===
 | `0` | all green/yellow — nothing restore-threatening
 | `1` | at least one *RED* finding, *or* a provider error (a host couldn't be fully audited, so the result is partial — treat it as a failure, since unaudited is unprotected), *or* the report couldn't be delivered to a configured destination
-| `2` | config or preflight problem (bad config file, unreachable prerequisite)
+| `2` | config or preflight problem (bad config file, nothing configured to audit, unreachable prerequisite). No audit ran, so there is no report
 |===
 
 == Machine-readable report: `--json`
@@ -39,6 +39,13 @@ changes are additive only, so scripts written today keep working:
     "red": 1,
     "yellow": 3
   },
+  "coverage": {
+    "probes": [
+      { "section": "dockerHosts", "target": "mydockerhost", "ok": true },
+      { "section": "logicalDbBackups", "target": "mydockerhost", "ok": true }
+    ],
+    "notConfigured": ["pveNodes", "trueNas", "kubernetesClusters"]
+  },
   "findings": [
     {
       "ruleId": "db-backup/stale",
@@ -64,6 +71,11 @@ changes are additive only, so scripts written today keep working:
   than guessing its shape.
 * `overall` is the worst severity present; `partial: true` means at least one
   provider failed and `providerErrors` says which.
+* `coverage` says what the verdict is about. `probes` lists everything this audit
+  tried to read, by config section; `ok: false` means it could not read all of it,
+  and `providerErrors` has the reason. `notConfigured` lists the sections the
+  config leaves out: nothing in them was looked at, so a green report says nothing
+  about them. Additive since `schemaVersion` 1.
 * `target` is the connection id (from `reporting.json`) this copy was saved to —
   distinct per destination, `null` on stdout. `hash` is the SHA-256 of the report
   core (all fields except `target` and `hash`), so it is identical across every
@@ -128,3 +140,30 @@ jq -r '.findings[] | "\(.severity)\t\(.ruleId)\t\(.service)"' "$REPORT"
 after infrastructure changes (or weekly) to catch a broken prerequisite —
 an expired SSH key, a moved dump directory — *before* it turns the nightly
 audit into a partial one.
+
+`restoreguard doctor --json` prints the same preflight as one JSON document:
+
+[source,json]
+----
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "configErrors": [],
+  "requirements": [
+    {
+      "host": "mydockerhost",
+      "section": "dockerHosts",
+      "requirement": "SSH user can reach the Docker daemon and has the compose v2 plugin (>= 2.17 for `config --format json`)",
+      "problem": "permission denied while trying to connect to the Docker daemon socket",
+      "ok": false
+    }
+  ]
+}
+----
+
+* `ok` is `true` when the config is usable and every requirement is met, which is
+  also when the exit code is `0`.
+* `configErrors` lists what is wrong with the config file, one problem per entry.
+  When it isn't empty the hosts were not probed, except that a config with only
+  report destinations still has those destinations checked.
+* `problem` is present only on a requirement that failed.

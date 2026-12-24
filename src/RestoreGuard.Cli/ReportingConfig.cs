@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace RestoreGuard.Cli;
 
 /// <summary>The reporting config plus the directory its <c>*File</c> secrets resolve
@@ -16,10 +18,16 @@ public sealed record ResolvedReporting(ReportingConfig? Config, string SecretsBa
 /// the SAME destinations, and pull the reports RestoreGuard wrote there.
 /// </summary>
 public sealed record ReportingConfig(
+    [Description("A local folder: one timestamped report per audit, plus latest.json.")]
     FolderSinkConfig? Folder = null,
+    [Description("An S3-compatible bucket. It must already exist.")]
     S3SinkConfig? S3 = null,
+    [Description("A MongoDB collection, one document per report.")]
     MongoSinkConfig? Mongo = null)
 {
+    internal const string IdText = "Unique name of this destination. Each stored report carries it as its target.";
+    internal const string EnabledText = "false keeps the settings but delivers nothing here.";
+
     public void Validate(List<string> errors)
     {
         if (Folder is { KeepLast: <= 0 })
@@ -65,32 +73,53 @@ public sealed record ReportingConfig(
 /// <summary>A local (or mounted) directory: rg-report-&lt;utc-ts&gt;.json + latest.json.
 /// Relative path resolves against the reporting file's directory. Id defaults to "folder".</summary>
 public sealed record FolderSinkConfig(
+    [Description("The folder, relative to this file. Omit it for the per-user default folder.")]
     string? Path = null,
+    [Description("Keep only the newest N timestamped reports. Omit it to keep all.")]
     int? KeepLast = null,
+    [Description(ReportingConfig.IdText)]
     string? Id = null,
+    [Description(ReportingConfig.EnabledText)]
     bool Enabled = true);
 
 /// <summary>Any S3-compatible store (MinIO, Garage, R2, AWS). ForcePathStyle=false for
 /// AWS virtual-host addressing. Secrets inline or via *File. Id defaults to "s3:&lt;bucket&gt;".</summary>
 public sealed record S3SinkConfig(
+    [Description("URL of the store, for example http://192.168.1.10:9000.")]
     string Endpoint,
+    [Description("The bucket.")]
     string Bucket,
+    [Description("Key prefix for the reports.")]
     string Prefix = "restoreguard/",
+    [Description("Region used to sign requests.")]
     string Region = "us-east-1",
+    [Description("true puts the bucket in the path (self-hosted stores), false in the hostname (AWS).")]
     bool ForcePathStyle = true,
+    [Description("Access key id. Prefer accessKeyFile.")]
     string? AccessKey = null,
+    [Description("File with the access key id, relative to this file.")]
     string? AccessKeyFile = null,
+    [Description("Secret key. Prefer secretKeyFile.")]
     string? SecretKey = null,
+    [Description("File with the secret key, relative to this file.")]
     string? SecretKeyFile = null,
+    [Description(ReportingConfig.IdText)]
     string? Id = null,
+    [Description(ReportingConfig.EnabledText)]
     bool Enabled = true);
 
 /// <summary>A MongoDB collection (one document per report). Id defaults to
 /// "mongo:&lt;database&gt;.&lt;collection&gt;".</summary>
 public sealed record MongoSinkConfig(
+    [Description("Connection string. Prefer connectionStringFile.")]
     string? ConnectionString = null,
+    [Description("File with the connection string, relative to this file.")]
     string? ConnectionStringFile = null,
+    [Description("The database.")]
     string Database = "restoreguard",
+    [Description("The collection.")]
     string Collection = "reports",
+    [Description(ReportingConfig.IdText)]
     string? Id = null,
+    [Description(ReportingConfig.EnabledText)]
     bool Enabled = true);

@@ -40,26 +40,33 @@ if (parsed.Command == "version")
     return 0;
 }
 
+if (parsed.Command == "schema")
+{
+    Console.WriteLine(ConfigJson.Schema(parsed.Schema));
+    return 0;
+}
+
 if (parsed.Command == "interactive")
     return await InteractiveMode.RunAsync(parsed.ConfigPath, ssh);
 
 if (parsed.Command == "init")
     return await InteractiveMode.RunSetupAsync(parsed.ConfigPath, ssh) ? 0 : 2;
 
-if (!File.Exists(parsed.ConfigPath))
+var errors = new List<string>();
+var config = RestoreGuardConfig.Load(parsed.ConfigPath, errors);
+if (config is null)
 {
-    Console.Error.WriteLine($"Config not found: {parsed.ConfigPath} (run bare `restoreguard` for guided setup, or pass -c <path>).");
+    if (parsed is { Command: "doctor", Json: true })
+        Doctor.WriteJson(errors, []);
+    else
+        RestoreGuardConfig.PrintProblems(parsed.ConfigPath, errors);
     return 2;
 }
-
-var config = RestoreGuardConfig.LoadValidated(parsed.ConfigPath);
-if (config is null)
-    return 2;
 var configDir = Path.GetDirectoryName(Path.GetFullPath(parsed.ConfigPath))!;
 
 return parsed.Command switch
 {
-    "doctor" => await Doctor.RunAsync(config, ssh, configDir),
+    "doctor" => await Doctor.RunAsync(config, ssh, configDir, json: parsed.Json),
     _ => await AuditRunner.RunAsync(config, configDir, ssh, parsed.Json),
 };
 
@@ -90,14 +97,17 @@ public partial class Program
                                               requirement, host by host
               restoreguard init [options]     redo the guided setup (existing config
                                               is backed up to <name>.bak)
+              restoreguard schema [name]      print the JSON Schema of a config file, with
+                                              every setting described. name: config
+                                              (default), reporting or suppressions
               restoreguard help               show this help
               restoreguard --version          print the version (and build commit)
 
             Options:
               -c, --config <path>   config file (default: ./restoreguard.json — see
                                     restoreguard.sample.json for an annotated template)
-              --json                machine-readable JSON report instead of the
-                                    colored console report
+              --json                machine-readable JSON on stdout instead of the
+                                    console report (audit, doctor)
 
             Every audit also delivers its JSON report to the configured destinations
             (config "reporting" section: folder, S3-compatible storage, MongoDB — any

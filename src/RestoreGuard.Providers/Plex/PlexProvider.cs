@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -9,10 +10,15 @@ namespace RestoreGuard.Providers.Plex;
 /// <summary>The `plex` config section: one Plex Media Server install reached over SSH.
 /// BackupDir null = Plex's default, the Databases folder that holds the live library DB.</summary>
 public sealed record PlexConfig(
+    [Description("The machine or container that holds dataDir. " + ConfigText.SshDestination)]
     string Alias,
+    [Description("Plex's data folder on that host. For Docker, the host path behind /config/Library/Application Support/Plex Media Server.")]
     string DataDir = PlexConfig.DefaultDataDir,
+    [Description("Where Plex writes its database backups. Omit it for Plex's default, inside dataDir.")]
     string? BackupDir = null,
+    [Description("Age limit in days for the newest database backup. Plex makes one every three days.")]
     double MaxBackupAgeDays = 3.5,
+    [Description("Report a stopped server. Set it to false for a server that is stopped on purpose.")]
     bool RequireRunning = true)
 {
     /// <summary>Where the official Linux package keeps its data.</summary>

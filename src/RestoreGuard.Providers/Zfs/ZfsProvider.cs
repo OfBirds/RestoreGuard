@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using RestoreGuard.Core.Model;
 using RestoreGuard.Providers.Docker;
@@ -8,12 +9,19 @@ namespace RestoreGuard.Providers.Zfs;
 /// source, and optionally a syncoid/zfs-send replica whose newest snapshot must
 /// also be fresh. Target fields come as a pair or not at all.</summary>
 public sealed record ZfsReplicationConfig(
+    [Description("Name for this dataset in the report.")]
     string Name,
+    [Description("The machine that holds the dataset. " + ConfigText.SshDestination)]
     string SourceAlias,
+    [Description("The dataset, as zfs list prints it (pool/dataset).")]
     string SourceDataset,
+    [Description("The machine that holds the replica. Set it together with targetDataset, or omit both to watch snapshots only.")]
     string? TargetAlias = null,
+    [Description("The replica dataset on that machine.")]
     string? TargetDataset = null,
+    [Description("Age limit in hours for the dataset's newest snapshot.")]
     double MaxSnapshotAgeHours = 26,
+    [Description("Age limit in hours for the replica's newest snapshot.")]
     double MaxReplicaAgeHours = 26);
 
 /// <summary>

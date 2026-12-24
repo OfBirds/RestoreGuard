@@ -107,7 +107,7 @@ have. You need:
 | Config section | Runs on the host | SSH user needs |
 |---|---|---|
 | `dockerHosts` | `docker inspect`, `docker compose config` | Docker daemon access (root or `docker` group); compose plugin ≥ 2.17; read access to compose project dirs + env files |
-| `logicalDbBackup` | `find` over the dump dir | read access to the dump directory |
+| `logicalDbBackups` | `find` over the dump dir | read access to the dump directory |
 | `pveNodes` | `pvesh get` (guests, storage, backup content — PBS *and* vzdump dir storages) | root on the PVE node (pvesh) |
 | `fileBackups` |  per kind: `restic snapshots`, `borg list`, `kopia snapshot list`, `snapper list`, `find` over an archive dir, or `qm guest exec … ha backups`; with `canaryPath` also a `dump`/`extract --stdout … \| wc -c` restore drill | restic/borg: repo + password/passphrase file readable on the host; dir: readable path; haos: qemu guest agent enabled in the HA VM, root on its PVE host |
 | `zfsReplications` | `zfs list -H -p -t snapshot` on source (and replica) | `zfs` on PATH; read access (no `zfs send/recv` is ever run) |
@@ -118,6 +118,8 @@ have. You need:
 | `pbsMaintenance` | `pct exec <CT> -- proxmox-backup-manager` (GC, verify + sync jobs, datastore list); `ls` of `host/<id>` snapshot dirs for `hostBackups` | root on the PVE host that runs the PBS container |
 | `kubernetesClusters` | read-only `kubectl get` for cluster, workload, Velero, PodVolumeBackup, and CSI snapshot resources | SSH access to the configured `kubectl` prefix; for an LXC prefix, root on the PVE host for `pct exec` |
 | `plex` | one shell probe: process name from `/proc/*/comm`, plus `stat` of the library DB and of Plex's native backups | read access to the Plex data dir |
+| `trueNas` | read-only `midclt call` queries (datasets, snapshots, pools, cloud-sync tasks) | a TrueNAS SCALE admin user |
+| `dashboardDrift` | `kubectl get configmap` on the k3s node, `docker ps` on each Docker host | read access to the `homepage` namespace; Docker daemon access |
 | `smartHosts` | `smartctl -H` | root (raw device access); smartmontools installed |
 
 Targets are assumed Linux-ish with standard tools (GNU `find`, `awk`, `tail`).
@@ -161,11 +163,14 @@ restoreguard             # first run: guided setup wizard writes restoreguard.js
 restoreguard doctor      # preflight: verifies every configured requirement per host
 restoreguard audit       # the audit: colored RED/YELLOW/GREEN report
 restoreguard audit --json   # stable machine-readable report on stdout
+restoreguard doctor --json  # the same preflight as one JSON document
+restoreguard schema      # JSON Schema of the config: every setting, described
 restoreguard --version   # version + build commit
 restoreguard help
 ```
 
-`-c/--config <path>` selects a config file (default `./restoreguard.json`);
+A misspelled or unknown setting is an error with a suggestion, never silently
+ignored. `-c/--config <path>` selects a config file (default `./restoreguard.json`);
 `restoreguard.sample.json` is the annotated template for the advanced sections the
 wizard doesn't cover. The guided setup includes Kubernetes/K3s clusters (it
 live-probes the `kubectl` prefix and, when selected, Velero Backup access), S3
@@ -181,7 +186,7 @@ dist/RestoreGuard.Cli audit
 ```
 
 - **`--json`** is the integration surface (findings, suppressed findings, active
-  suppressions, provider errors, counts). It carries a `schemaVersion` (currently
+  suppressions, provider errors, counts, and what was and wasn't checked). It carries a `schemaVersion` (currently
   `1`) and ships a canonical JSON Schema per version at
   `contracts/restoreguard-report.v{N}.schema.json` for consumers to validate against;
   the shape is a contract — additive changes only, and a breaking change bumps the
@@ -196,7 +201,7 @@ dist/RestoreGuard.Cli audit
   the reports back. With nothing configured it lands in a per-user default folder.
 - **Exit codes:** `0` all green/yellow, `1` at least one RED finding **or** a
   provider error (partial discovery) **or** an undeliverable report,
-  `2` config/preflight problem. Cron-friendly.
+  `2` config/preflight problem, including a config that checks nothing. Cron-friendly.
 - **Suppressions** (`suppressions.json`): a list of `{host, service, ruleId,
   reason, decidedOn, expires?, retriggerCondition?}`. Suppressed findings are
   reported in their own section, never silently dropped, and expire on their

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text.Json;
 using RestoreGuard.Core.Model;
 using RestoreGuard.Providers.Docker;
@@ -5,11 +6,17 @@ using RestoreGuard.Providers.Docker;
 namespace RestoreGuard.Providers.Kubernetes;
 
 public sealed record KubernetesClusterConfig(
+    [Description("Unique name for this cluster in the report.")]
     string Name,
+    [Description("A machine that can run kubectl for this cluster. " + ConfigText.SshDestination)]
     string Alias,
+    [Description("The kubectl command on that machine. For K3s in a Proxmox container: pct exec <id> -- /usr/local/bin/k3s kubectl.")]
     string Kubectl = "kubectl",
+    [Description("Namespace Velero runs in. An explicit null turns the backup checks off.")]
     string? VeleroNamespace = "velero",
+    [Description("Age limit in hours for the newest successful Velero backup.")]
     double MaxBackupAgeHours = 26,
+    [Description("Check node readiness and deployment availability too.")]
     bool CheckWorkloads = true);
 
 public sealed record KubernetesNode(string Name, string State, string? Uid = null);
@@ -153,7 +160,7 @@ public sealed class KubernetesProvider(ISshProvider ssh, Action<string>? progres
     private async Task<string> RunJsonAsync(KubernetesClusterConfig config, string args, CancellationToken ct)
     {
         var command = $"{config.Kubectl} {args}";
-        progress?.Invoke($"  ... [k8s] {config.Alias}: {Surface(args)}");
+        progress?.Invoke($"  ... [kubernetesClusters] {config.Alias}: {Surface(args)}");
         SshResult result;
         try { result = await ssh.RunAsync(config.Alias, command, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -167,7 +174,7 @@ public sealed class KubernetesProvider(ISshProvider ssh, Action<string>? progres
     private async Task<(string? Json, bool MissingResource)> RunVeleroAsync(KubernetesClusterConfig config, string args, CancellationToken ct)
     {
         var command = $"{config.Kubectl} {args}";
-        progress?.Invoke($"  ... [k8s] {config.Alias}: {Surface(args)}");
+        progress?.Invoke($"  ... [kubernetesClusters] {config.Alias}: {Surface(args)}");
         SshResult result;
         try { result = await ssh.RunAsync(config.Alias, command, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -186,7 +193,7 @@ public sealed class KubernetesProvider(ISshProvider ssh, Action<string>? progres
     private async Task<string?> RunOptionalJsonAsync(KubernetesClusterConfig config, string args, CancellationToken ct)
     {
         var command = $"{config.Kubectl} {args}";
-        progress?.Invoke($"  ... [k8s] {config.Alias}: {Surface(args)}");
+        progress?.Invoke($"  ... [kubernetesClusters] {config.Alias}: {Surface(args)}");
         SshResult result;
         try { result = await ssh.RunAsync(config.Alias, command, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)

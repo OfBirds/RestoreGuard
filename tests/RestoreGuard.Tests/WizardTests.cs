@@ -57,7 +57,7 @@ public class WizardTests : IDisposable
         Assert.Equal(("nas", "/var/backups/db-prod", "pg_dumpall", true),
             (dumpJob.Host, dumpJob.Path, dumpJob.Method, dumpJob.RequireProdNaming));
         Assert.Equal(["pbs-store"], Assert.Single(config.PveNodes!).BackupStorages);
-        Assert.Equal("tank/private", Assert.Single(config.TrueNas!.ExcludeDatasets));
+        Assert.Equal("tank/private", Assert.Single(config.TrueNas!.ExcludeDatasets!));
         Assert.Equal(["hypervisor"], config.SmartHosts);
         Assert.True(File.Exists(Path.Combine(_dir.FullName, "suppressions.json")));
     }
@@ -258,7 +258,7 @@ public class WizardTests : IDisposable
         Assert.Contains("(normalized to: management/system)", output);
         Assert.Contains("no DATASET with that exact path", output);
         Assert.Contains("never file contents", output);
-        Assert.Equal("tank/private", Assert.Single(RestoreGuardConfig.Load(ConfigPath).TrueNas!.ExcludeDatasets));
+        Assert.Equal("tank/private", Assert.Single(RestoreGuardConfig.Load(ConfigPath).TrueNas!.ExcludeDatasets!));
     }
 
     [Fact]
@@ -270,7 +270,7 @@ public class WizardTests : IDisposable
             "");
 
         Assert.True(ok);
-        Assert.Equal("tank/typo", Assert.Single(RestoreGuardConfig.Load(ConfigPath).TrueNas!.ExcludeDatasets));
+        Assert.Equal("tank/typo", Assert.Single(RestoreGuardConfig.Load(ConfigPath).TrueNas!.ExcludeDatasets!));
     }
 
     [Fact]
@@ -336,6 +336,39 @@ public class WizardTests : IDisposable
         Assert.True(ok);
         Assert.Contains("'pgdump' is not one of: pg_dumpall, mysqldump, mongodump", output);
         Assert.Equal("mysqldump", Assert.Single(RestoreGuardConfig.Load(ConfigPath).LogicalDbBackups!).Method);
+    }
+
+    [Fact]
+    public async Task DumpsStoredOnAnotherMachine_AsksWhichDockerHostsTheyCover()
+    {
+        // pve only stores the dumps: it runs no databases, so covering "pve" would check nothing.
+        var (ok, output) = await RunWizardAsync(
+            "nas", "", "",
+            "y", "pve", "", "", "n",
+            "pve", "nas",                         // not a Docker host -> re-asked -> corrected
+            "n", "n", "", "");
+
+        Assert.True(ok);
+        Assert.Contains("PROBLEM — 'pve' is not one of: nas.", output);
+        var job = Assert.Single(RestoreGuardConfig.Load(ConfigPath).LogicalDbBackups!);
+        Assert.Equal("pve", job.Host);
+        Assert.Equal(["nas"], job.CoversHosts);
+    }
+
+    [Fact]
+    public async Task DumpsWithoutADockerHost_AreExplainedAndSkipped()
+    {
+        var (ok, output) = await RunWizardAsync(
+            "",                                   // no docker host
+            "y",                                  // dumps: yes -> explained, nothing asked
+            "n", "n", "n", "n",
+            "d", "nas", "/var/backups/db-prod", "", "", "");
+
+        Assert.True(ok);
+        Assert.Contains("add it below as a folder", output);
+        var config = RestoreGuardConfig.Load(ConfigPath);
+        Assert.Null(config.LogicalDbBackups);
+        Assert.Equal("dir", Assert.Single(config.FileBackups!).Kind);
     }
 
     [Fact]

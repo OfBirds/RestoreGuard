@@ -58,7 +58,7 @@ a folder destination always keeps a stable latest.json for easy consumption.
       "dockerPath": "docker"
     }
   ],
-  "pbsMaxSnapshotAgeHours": 0,
+  "pbsMaxSnapshotAgeHours": 26,
   "reportingFile": "reporting.json"
 }
 

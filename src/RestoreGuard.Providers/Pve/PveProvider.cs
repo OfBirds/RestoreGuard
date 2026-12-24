@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using RestoreGuard.Core.Model;
 using RestoreGuard.Providers.Docker;
 
@@ -6,7 +7,13 @@ namespace RestoreGuard.Providers.Pve;
 /// <summary>One PVE node. BackupStorages names the storages to pull backup content
 /// from — PBS datastores and vzdump dir storages alike (the storage's type decides
 /// the artifact tier). List a shared PBS datastore on exactly ONE node.</summary>
-public sealed record PveNodeConfig(string Alias, string Node, IReadOnlyList<string>? BackupStorages = null);
+public sealed record PveNodeConfig(
+    [Description(ConfigText.SshDestination + " Needs root, for pvesh.")]
+    string Alias,
+    [Description("The node's name in Proxmox (what hostname prints on it).")]
+    string Node,
+    [Description("Storages to read backups from: PBS datastores and vzdump folders, by their Proxmox storage name. List a storage that several nodes share on exactly one node. Without any, every guest is RED.")]
+    IReadOnlyList<string>? BackupStorages = null);
 
 /// <summary>
 /// Read-only PVE discovery via `pvesh` over SSH — no API token to provision, and the

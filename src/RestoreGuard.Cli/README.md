@@ -25,6 +25,7 @@ restoreguard              # first run: guided setup wizard; then an interactive 
 restoreguard doctor       # preflight: verify every configured requirement per host
 restoreguard audit        # the audit: colored RED/YELLOW/GREEN report
 restoreguard audit --json # stable machine-readable report on stdout
+restoreguard schema       # JSON Schema of the config: every setting, described
 ```
 
 It audits your hosts **read-only over SSH** (Docker/compose, Proxmox + PBS,

@@ -13,6 +13,11 @@ namespace RestoreGuard.Providers.Dashboard;
 /// </summary>
 public sealed class DashboardProvider
 {
+    /// <summary>Prints Homepage's services.yaml. K3s nodes often have no plain kubectl.</summary>
+    public const string ReadServices =
+        "kubectl -n homepage get configmap homepage-config -o go-template='{{index .data \"services.yaml\"}}' 2>/dev/null || " +
+        "k3s kubectl -n homepage get configmap homepage-config -o go-template='{{index .data \"services.yaml\"}}' 2>/dev/null";
+
     private readonly ISshProvider _ssh;
 
     public DashboardProvider(ISshProvider ssh) => _ssh = ssh;
@@ -81,9 +86,7 @@ public sealed class DashboardProvider
 
     private async Task<DashboardRegistry> GetDashboardRegistryAsync(string k3sMasterAlias)
     {
-        var cmd = "kubectl -n homepage get configmap homepage-config -o go-template='{{index .data \"services.yaml\"}}' 2>/dev/null || " +
-                  "k3s kubectl -n homepage get configmap homepage-config -o go-template='{{index .data \"services.yaml\"}}' 2>/dev/null";
-        var result = await _ssh.RunAsync(k3sMasterAlias, cmd);
+        var result = await _ssh.RunAsync(k3sMasterAlias, ReadServices);
 
         if (result.ExitCode != 0)
             return new DashboardRegistry { IsReachable = false };
@@ -155,14 +158,14 @@ public sealed class DashboardProvider
     private async Task<(DockerHost host, string? error)> GetDockerContainersAsync(
         string alias, string dockerPath)
     {
-        var cmd = $"{dockerPath} ps --format '{{{{.Names}}}}\\t{{{{.Ports}}}}' 2>/dev/null";
+        var cmd = $"{dockerPath} ps --format '{{{{.Names}}}}\\t{{{{.Ports}}}}'";
         var result = await _ssh.RunAsync(alias, cmd);
 
         var ip = ExtractIpFromAlias(alias);
 
         if (result.ExitCode != 0)
             return (new DockerHost { IpAddress = ip, Containers = Array.Empty<RunningContainer>() },
-                    $"docker ps failed on {alias}: {result.StdErr}");
+                    $"docker ps failed on {alias}: {result.StdErr.Trim()}");
 
         var containers = new List<RunningContainer>();
         foreach (var line in result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries))

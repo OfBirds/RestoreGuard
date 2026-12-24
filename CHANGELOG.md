@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+> **Upgrading:** run `restoreguard doctor` once. A config with a leftover or
+> misspelled setting used to run without it; now it stops with exit 2 and says
+> what to fix.
+
+### Added
+- `restoreguard schema [config|reporting|suppressions]` prints the JSON Schema of
+  a config file, with every setting described. It is built from the types the
+  installed version reads, so the two always match. A `"$schema"` key is allowed
+  in every file, so an editor can complete and check settings.
+- `restoreguard doctor --json`: the preflight as one JSON document, including
+  config errors. The flag used to be accepted and ignored.
+- Reports say what the verdict covers. `coverage.probes` lists everything the
+  audit tried to read, `coverage.notConfigured` the config sections that are
+  absent. The console report prints the second list.
+- `doctor` checks what the `dashboardDrift` section needs.
+
+### Changed
+- **Unknown settings are errors.** A misspelled section (`pveNode`) was ignored:
+  its check never ran and the audit stayed green. The config, reporting and
+  suppressions files now reject unknown, duplicate, missing and mistyped
+  settings. All problems are listed at once, with a suggestion for typos.
+- An audit with nothing configured exits 2 instead of printing a green report.
+  `doctor` still checks a config that has only report destinations, and then
+  also exits 2.
+- `coversHosts` entries that are not in `dockerHosts`, an empty `coversHosts` and
+  an empty `dashboardHostAliases` are errors: they checked nothing. Guided setup
+  now asks which Docker hosts a dump folder on another machine covers.
+- Audit progress and `doctor` name the config section a line belongs to
+  (`[dockerHosts]`, was `[docker]`).
+
+### Fixed
+- A config that is not valid JSON, or points at a missing suppressions file, gets
+  a message and exit 2 instead of a stack trace.
+- The dashboard check ignored a Docker host it could not read. That is now a
+  provider error, so the report is partial.
+- Setting up reporting or the dashboard check from the menu keeps an explicit
+  `"veleroNamespace": null`. It was dropped, which turned Velero checks back on.
+- The README named the `logicalDbBackups` section `logicalDbBackup`.
+
 ## [0.1.16] - 2026-12-19
 
 ### Added

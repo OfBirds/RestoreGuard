@@ -22,7 +22,8 @@ public static class AuditRunner
 {
     public static async Task<int> RunAsync(RestoreGuardConfig config, string configDir, ISshProvider ssh, bool jsonOutput)
     {
-        var suppressions = config.LoadSuppressions(configDir);
+        // Any problem with the list already stopped the config from loading.
+        var suppressions = config.LoadSuppressions(configDir, []);
 
         var docker = new DockerProvider(ssh);
         var kubernetes = new KubernetesProvider(ssh, Progress);
@@ -32,76 +33,84 @@ public static class AuditRunner
         // Every probe registers here so the ticker below can name what is
         // still running — a silent parallel audit is indistinguishable from a
         // frozen one, and that ambiguity is itself a bug.
-        var probes = new List<(string Kind, string Host, Task Task)>();
-        Task<(string, T?, string?)> Track<T>(string kind, string host, Task<T> task) where T : class
+        var probes = new List<(string Section, string Host, Task Task, Func<bool> Ok)>();
+        Task<(string Host, T? Result, string? Error)> Track<T>(
+            string section, string host, Task<T> task, Func<T, string?>? partialError = null) where T : class
         {
-            var wrapped = WithHost(kind, host, task);
-            probes.Add((kind, host, wrapped));
+            var wrapped = WithHost(section, host, task, partialError);
+            probes.Add((section, host, wrapped, () => wrapped.Result.Error is null));
             return wrapped;
         }
 
         var dockerTasks = config.DockerHosts
-            .Select(h => Track("docker", h.Alias, docker.GetServicesAsync(h)))
+            .Select(h => Track("dockerHosts", h.Alias, docker.GetServicesAsync(h)))
             .ToList();
         var kubernetesTasks = (config.KubernetesClusters ?? [])
-            .Select(c => Track("k8s", c.Alias, kubernetes.GetClusterAsync(c)))
+            .Select(c => Track("kubernetesClusters", c.Alias, kubernetes.GetClusterAsync(c)))
             .ToList();
         var pveTasks = (config.PveNodes ?? [])
-            .Select(n => Track("pve", n.Alias, pve.GetNodeAsync(n)))
+            .Select(n => Track("pveNodes", n.Alias, pve.GetNodeAsync(n)))
             .ToList();
         var dumpTasks = (config.LogicalDbBackups ?? [])
-            .Select(db => Track("db-dumps", db.Host, dbDump.GetArtifactsAsync(db.Host, db.Path, db.Method)))
+            .Select(db => Track("logicalDbBackups", db.Host, dbDump.GetArtifactsAsync(db.Host, db.Path, db.Method)))
             .ToList();
         var trueNasTask = config.TrueNas is { } tn
-            ? Track("truenas", tn.Alias, new TrueNasProvider(ssh).GetAsync(new TrueNasConfig(tn.Alias, tn.ExcludeDatasets)))
+            ? Track("trueNas", tn.Alias, new TrueNasProvider(ssh).GetAsync(new TrueNasConfig(tn.Alias, tn.ExcludeDatasets ?? [])))
             : Task.FromResult<(string, TrueNasProvider.TrueNasInventory?, string?)>(("", null, null));
         var offsiteProvider = new PbsOffsiteProvider(ssh);
         var offsiteTask = config.PbsOffsite is { } off
-            ? Track("offsite", off.Alias, offsiteProvider.GetAsync(new PbsOffsiteConfig(off.Alias, off.LogPath, off.RcloneRemote, off.TargetName)))
+            ? Track("pbsOffsite", off.Alias, offsiteProvider.GetAsync(new PbsOffsiteConfig(off.Alias, off.LogPath, off.RcloneRemote, off.TargetName)), s => s.RemoteError)
             : Task.FromResult<(string, PbsOffsiteProvider.OffsiteState?, string?)>(("", null, null));
         var offsiteJobTasks = (config.OffsiteJobs ?? [])
-            .Select(o => Track("offsite", $"{o.Alias} ({o.Name})", offsiteProvider.GetJobAsync(o)))
+            .Select(o => Track("offsiteJobs", $"{o.Alias} ({o.Name})", offsiteProvider.GetJobAsync(o), s => s.RemoteError))
             .ToList();
         var maintenanceTask = config.PbsMaintenance is { } pm
-            ? Track("pbs-maint", pm.ExecAlias, new PbsMaintenanceProvider(ssh).GetAsync(new PbsMaintenanceConfig(pm.ExecAlias, pm.ContainerId, pm.Datastore, pm.HostBackups)))
+            ? Track("pbsMaintenance", pm.ExecAlias, new PbsMaintenanceProvider(ssh).GetAsync(new PbsMaintenanceConfig(pm.ExecAlias, pm.ContainerId, pm.Datastore, pm.HostBackups)))
             : Task.FromResult<(string, DatastoreMaintenance?, string?)>(("", null, null));
         var smartProvider = new SmartProvider(ssh);
         var smartTasks = (config.SmartHosts ?? [])
-            .Select(h => Track("smart", h, smartProvider.GetAsync(h)))
+            .Select(h => Track("smartHosts", h, smartProvider.GetAsync(h)))
             .ToList();
         var fileBackupProvider = new FileBackupProvider(ssh);
         var fileBackupTasks = (config.FileBackups ?? [])
-            .Select(s => Track("files", $"{s.Alias} ({s.Name})", fileBackupProvider.GetAsync(s)))
+            .Select(s => Track("fileBackups", $"{s.Alias} ({s.Name})", fileBackupProvider.GetAsync(s)))
             .ToList();
         var canaryTasks = (config.FileBackups ?? [])
             .Where(s => !string.IsNullOrWhiteSpace(s.CanaryPath))
-            .Select(s => Track("canary", $"{s.Alias} ({s.Name})", fileBackupProvider.ProbeCanaryAsync(s)))
+            .Select(s => Track("fileBackups", $"{s.Alias} ({s.Name}, canary)", fileBackupProvider.ProbeCanaryAsync(s)))
             .ToList();
         var zfsProvider = new Providers.Zfs.ZfsProvider(ssh);
         var zfsTasks = (config.ZfsReplications ?? [])
-            .Select(z => Track("zfs", $"{z.SourceAlias} ({z.Name})", zfsProvider.GetAsync(z)))
+            .Select(z => Track("zfsReplications", $"{z.SourceAlias} ({z.Name})", zfsProvider.GetAsync(z)))
             .ToList();
         var sqliteProvider = new Providers.Sqlite.SqliteBackupProvider(ssh);
         var sqliteTasks = (config.SqliteBackupDirs ?? [])
-            .Select(s => Track("sqlite", $"{s.Alias} ({s.Name})", sqliteProvider.GetAsync(s)))
+            .Select(s => Track("sqliteBackupDirs", $"{s.Alias} ({s.Name})", sqliteProvider.GetAsync(s)))
             .ToList();
         var plexTask = config.Plex is { } plex
             ? Track("plex", plex.Alias, new PlexProvider(ssh).GetAsync(plex))
             : Task.FromResult<(string, PlexState?, string?)>(("", null, null));
         var objectStorageProvider = new S3ObjectStorageProvider();
         var objectStorageTasks = (config.ObjectStorageBuckets ?? [])
-            .Select(bucket => Track("s3", bucket.Name, objectStorageProvider.GetBucketAsync(bucket, configDir)))
+            .Select(bucket => Track("objectStorageBuckets", bucket.Name, objectStorageProvider.GetBucketAsync(bucket, configDir)))
             .ToList();
 
         // Dashboard registration drift probe: fetch Homepage ConfigMap from k3s
         // master, then docker ps from each configured host.
         var dashboardProvider = new DashboardProvider(ssh);
         var dashboardTask = config.DashboardDrift is { } dd
-            ? Track("dashboard", dd.K3sMasterAlias,
+            ? Track("dashboardDrift", dd.K3sMasterAlias,
                 dashboardProvider.GetProbeAsync(
                     dd.K3sMasterAlias,
-                    dd.DashboardHostAliases.Select(a => new DockerHostConfig(a)).ToList()))
+                    dd.DashboardHostAliases.Select(a => new DockerHostConfig(a)).ToList()),
+                r => r.Error)
             : Task.FromResult<(string, DashboardProvider.DashboardProbeResult?, string?)>(("", null, null));
+
+        if (probes.Count == 0)
+        {
+            Console.Error.WriteLine(RestoreGuardConfig.NothingToAudit);
+            return 2;
+        }
 
         var kubernetesSurfaceCount = (config.KubernetesClusters ?? []).Sum(cluster => KubernetesProvider.EnabledSurfaces(cluster).Count);
         var displayedProbeCount = probes.Count - kubernetesTasks.Count + kubernetesSurfaceCount;
@@ -112,7 +121,7 @@ public static class AuditRunner
         while (await Task.WhenAny(all, Task.Delay(TimeSpan.FromSeconds(10))) != all)
         {
             var pending = probes.Where(p => !p.Task.IsCompleted)
-                .Select(p => $"[{p.Kind}] {p.Host}").ToList();
+                .Select(p => $"[{p.Section}] {p.Host}").ToList();
             if (pending.Count > 0)
                 Progress($"  ... still waiting ({discovery.Elapsed.TotalSeconds:0}s): {string.Join(", ", pending)}");
         }
@@ -186,7 +195,6 @@ public static class AuditRunner
             if (offsite.LastSync is not null) artifacts.Add(offsite.LastSync);
             if (offsite.ActiveSync is not null) artifacts.Add(offsite.ActiveSync);
             if (offsite.Remote is not null) storage.Add(offsite.Remote);
-            if (offsite.RemoteError is not null) providerErrors.Add($"{offHost}: {offsite.RemoteError}");
         }
         if (offError is not null) providerErrors.Add($"{offHost}: {offError}");
 
@@ -197,7 +205,6 @@ public static class AuditRunner
                 if (jobState.LastSync is not null) artifacts.Add(jobState.LastSync);
                 if (jobState.ActiveSync is not null) artifacts.Add(jobState.ActiveSync);
                 if (jobState.Remote is not null) storage.Add(jobState.Remote);
-                if (jobState.RemoteError is not null) providerErrors.Add($"{jobHost}: {jobState.RemoteError}");
             }
             if (jobError is not null) providerErrors.Add($"{jobHost}: {jobError}");
         }
@@ -284,15 +291,17 @@ public static class AuditRunner
         if (config.PbsOffsite is { } offc)
         {
             checks.Add(new PbsOffsiteCheck(new PbsOffsiteOptions(
-                offc.Alias, offc.TargetName, TimeSpan.FromHours(offc.MaxSyncAgeHours), TimeSpan.FromHours(offc.MaxRunAgeHours), offError)));
+                offc.Alias, offc.TargetName, TimeSpan.FromHours(offc.MaxSyncAgeHours), TimeSpan.FromHours(offc.MaxRunAgeHours),
+                offsite is null ? offError : null)));
         }
         if (config.OffsiteJobs is { Count: > 0 } jobs)
         {
             var expectations = jobs.Zip(offsiteJobTasks, (job, task) =>
             {
-                var result = task.Result;
+                var (_, state, error) = task.Result;
                 return new OffsiteJobExpectation(job.Name, job.Alias,
-                    TimeSpan.FromHours(job.MaxSyncAgeHours), TimeSpan.FromHours(job.MaxRunAgeHours), result.Item3);
+                    TimeSpan.FromHours(job.MaxSyncAgeHours), TimeSpan.FromHours(job.MaxRunAgeHours),
+                    state is null ? error : null);
             }).ToList();
             checks.Add(new OffsiteJobCheck(expectations
                 .ToList()));
@@ -364,15 +373,17 @@ public static class AuditRunner
         }
 
         var report = new CheckEngine(checks).Run(inventory, suppressions, DateTimeOffset.UtcNow);
+        var coverage = new Coverage(
+            [.. probes.Select(p => new CoverageProbe(p.Section, p.Host, p.Ok()))], config.NotConfigured());
         var sinks = ReportPublisher.BuildSinks(config, configDir);
 
         if (jsonOutput)
         {
-            Console.WriteLine(JsonReportWriter.Write(report, inventory, providerErrors, target: null));
+            Console.WriteLine(JsonReportWriter.Write(report, inventory, coverage, providerErrors, target: null));
         }
         else
         {
-            ReportRenderer.Render(report, inventory);
+            ReportRenderer.Render(report, inventory, coverage);
 
             if (providerErrors.Count > 0)
             {
@@ -387,27 +398,33 @@ public static class AuditRunner
 
         // Each copy is stamped with its own target id; the hash is shared across copies.
         var sinkFailures = await ReportPublisher.PublishAsync(sinks,
-            sink => JsonReportWriter.Write(report, inventory, providerErrors, target: sink.Id),
+            sink => JsonReportWriter.Write(report, inventory, coverage, providerErrors, target: sink.Id),
             report.GeneratedAt, Progress);
 
         return report.Overall == Severity.Red || providerErrors.Count > 0 || sinkFailures > 0 ? 1 : 0;
     }
 
     // A provider that dies must degrade to a visible error, never kill the whole audit.
-    private static async Task<(string Host, T? Result, string? Error)> WithHost<T>(string kind, string host, Task<T> task) where T : class
+    // One that answers but could not read everything reports a partialError next to its result.
+    private static async Task<(string Host, T? Result, string? Error)> WithHost<T>(
+        string section, string host, Task<T> task, Func<T, string?>? partialError) where T : class
     {
         var sw = Stopwatch.StartNew();
+        T? result = null;
+        string? error;
         try
         {
-            var result = await task;
-            Progress($"  ok    [{kind}] {host} ({sw.Elapsed.TotalSeconds:0.0}s)");
-            return (host, result, null);
+            result = await task;
+            error = partialError?.Invoke(result);
         }
         catch (Exception ex)
         {
-            Progress($"  FAIL  [{kind}] {host}: {ex.Message} ({sw.Elapsed.TotalSeconds:0.0}s)");
-            return (host, null, ex.Message);
+            error = ex.Message;
         }
+        Progress(error is null
+            ? $"  ok    [{section}] {host} ({sw.Elapsed.TotalSeconds:0.0}s)"
+            : $"  FAIL  [{section}] {host}: {error} ({sw.Elapsed.TotalSeconds:0.0}s)");
+        return (host, result, error);
     }
 
     /// <summary>Progress goes to stderr: visible live in a terminal and in cron

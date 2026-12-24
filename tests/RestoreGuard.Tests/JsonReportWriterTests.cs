@@ -11,7 +11,7 @@ public class JsonReportWriterTests
     // The fixed inputs whose serialization is frozen in Fixtures/report-golden.v1.json.
     // Deterministic on purpose (fixed timestamp, no ambient state) so the output is a
     // stable snapshot of the machine-readable contract.
-    private static (Report report, LabInventory inventory, string[] providerErrors) Sample()
+    private static (Report report, LabInventory inventory, Coverage coverage, string[] providerErrors) Sample()
     {
         var now = new DateTimeOffset(2026, 7, 4, 23, 30, 0, TimeSpan.Zero);
         var finding = new Finding("db-backup/stale", Severity.Red, "svc", "lab55", "old", "fix it");
@@ -19,7 +19,9 @@ public class JsonReportWriterTests
         var report = new Report(now, [finding], [], [suppression]);
         var inventory = new LabInventory(now,
             [new Service("svc", "lab55", ServiceKind.Container, "running", null, [], null)], [], []);
-        return (report, inventory, ["lab118: unreachable"]);
+        var coverage = new Coverage(
+            [new("dockerHosts", "lab55", true), new("dockerHosts", "lab118", false)], ["pveNodes", "plex"]);
+        return (report, inventory, coverage, ["lab118: unreachable"]);
     }
 
     private static string Normalize(string s) => s.Replace("\r\n", "\n").TrimEnd('\n');
@@ -27,9 +29,9 @@ public class JsonReportWriterTests
     [Fact]
     public void SchemaVersionIsStamped()
     {
-        var (report, inventory, providerErrors) = Sample();
+        var (report, inventory, coverage, providerErrors) = Sample();
 
-        var json = JsonReportWriter.Write(report, inventory, providerErrors);
+        var json = JsonReportWriter.Write(report, inventory, coverage, providerErrors);
 
         using var doc = JsonDocument.Parse(json);
         // Downstream consumers (HCC) key off this to pick the right reader; it must be
@@ -40,9 +42,9 @@ public class JsonReportWriterTests
     [Fact]
     public void HashIsStableAcrossTargets()
     {
-        var (report, inventory, providerErrors) = Sample();
-        var a = JsonDocument.Parse(JsonReportWriter.Write(report, inventory, providerErrors, "folder")).RootElement;
-        var b = JsonDocument.Parse(JsonReportWriter.Write(report, inventory, providerErrors, "s3:backups")).RootElement;
+        var (report, inventory, coverage, providerErrors) = Sample();
+        var a = JsonDocument.Parse(JsonReportWriter.Write(report, inventory, coverage, providerErrors, "folder")).RootElement;
+        var b = JsonDocument.Parse(JsonReportWriter.Write(report, inventory, coverage, providerErrors, "s3:backups")).RootElement;
 
         // Same audit -> same hash regardless of target (so a reader dedups across targets);
         // target differs per copy.
@@ -54,9 +56,9 @@ public class JsonReportWriterTests
     [Fact]
     public void PayloadMatchesGoldenSnapshot()
     {
-        var (report, inventory, providerErrors) = Sample();
+        var (report, inventory, coverage, providerErrors) = Sample();
 
-        var json = JsonReportWriter.Write(report, inventory, providerErrors, target: "offsite-minio");
+        var json = JsonReportWriter.Write(report, inventory, coverage, providerErrors, target: "offsite-minio");
 
         // A FULL snapshot, not a spot-check: any renamed/removed/retyped field fails
         // here — which is exactly the drift a downstream consumer would otherwise
