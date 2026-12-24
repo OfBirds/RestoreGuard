@@ -15,7 +15,7 @@ file sealed class HalfDeadLabSsh : ISshProvider
 {
     public Task<SshResult> RunAsync(string hostAlias, string command, CancellationToken ct = default) =>
         Task.FromResult(hostAlias == "goodhost"
-            ? new SshResult(0, "[]", "")
+            ? new SshResult(0, command.Contains("ps -aq") ? "" : "[]", "")
             : new SshResult(-1, "", $"ssh to '{hostAlias}' timed out after 120s (command: {command[..Math.Min(20, command.Length)]}...)"));
 }
 
@@ -33,7 +33,7 @@ file sealed class DeadDumpJobSsh : ISshProvider
     {
         var newest = DateTimeOffset.UtcNow.AddHours(-3);
         return Task.FromResult(new SshResult(0,
-            command.Contains("docker") ? """[{"Name":"/app-db","State":{"Status":"running"},"Config":{"Image":"postgres:16"}}]"""
+            command.Contains("docker") ? """{"Name":"/app-db","State":{"Status":"running"},"Config":{"Image":"postgres:16"}}"""
             : hostAlias == "host1" ? $"app-db_{newest:yyyyMMdd}.sql.gz\t50000\t{newest.ToUnixTimeSeconds()}\n"
             : "", ""));
     }
@@ -57,8 +57,11 @@ public class AuditRunnerTests : IDisposable
         _dir.Delete(recursive: true);
     }
 
-    internal static async Task<(int Exit, string StdOut, string StdErr)> RunAsync(
-        RestoreGuardConfig config, string configDir, ISshProvider? ssh = null, bool json = true)
+    internal static Task<(int Exit, string StdOut, string StdErr)> RunAsync(
+        RestoreGuardConfig config, string configDir, ISshProvider? ssh = null, bool json = true) =>
+        CaptureAsync(() => AuditRunner.RunAsync(config, configDir, ssh ?? new HalfDeadLabSsh(), json));
+
+    internal static async Task<(int Exit, string StdOut, string StdErr)> CaptureAsync(Func<Task<int>> run)
     {
         var stdout = new StringWriter();
         var stderr = new StringWriter();
@@ -67,7 +70,7 @@ public class AuditRunnerTests : IDisposable
         {
             Console.SetOut(stdout);
             Console.SetError(stderr);
-            var exit = await AuditRunner.RunAsync(config, configDir, ssh ?? new HalfDeadLabSsh(), json);
+            var exit = await run();
             return (exit, stdout.ToString(), stderr.ToString());
         }
         finally
@@ -75,6 +78,14 @@ public class AuditRunnerTests : IDisposable
             Console.SetOut(origOut);
             Console.SetError(origErr);
         }
+    }
+
+    [Fact]
+    public async Task FailedProbe_IsPartOfTheConsoleVerdict()
+    {
+        var (exit, stdout, _) = await RunAsync(new RestoreGuardConfig(SmartHosts: ["goodhost", "deadhost"]), _dir.FullName, json: false);
+        Assert.Equal(1, exit);
+        Assert.Contains("[YELLO] Overall: Green, but 1 of 2 probes failed, so this is not the whole picture", stdout);
     }
 
     [Fact]

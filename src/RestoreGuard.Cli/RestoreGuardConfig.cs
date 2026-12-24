@@ -89,6 +89,25 @@ public sealed record RestoreGuardConfig(
         }.Where(s => !s.Present).Select(s => s.Section),
     ];
 
+    /// <summary>Every machine an audit with this config logs in to.</summary>
+    public IReadOnlyList<string> SshDestinations() =>
+    [
+        .. new IEnumerable<string?>[]
+        {
+            DockerHosts.Select(h => h.Alias),
+            (LogicalDbBackups ?? []).Select(d => d.Host),
+            (PveNodes ?? []).Select(n => n.Alias),
+            [TrueNas?.Alias, PbsMaintenance?.ExecAlias, PbsOffsite?.Alias, Plex?.Alias, DashboardDrift?.K3sMasterAlias],
+            SmartHosts ?? [],
+            (FileBackups ?? []).Select(s => s.Alias),
+            (ZfsReplications ?? []).SelectMany(z => new[] { z.SourceAlias, z.TargetAlias }),
+            (OffsiteJobs ?? []).Select(o => o.Alias),
+            (SqliteBackupDirs ?? []).Select(s => s.Alias),
+            DashboardDrift?.DashboardHostAliases ?? [],
+            (KubernetesClusters ?? []).Select(c => c.Alias),
+        }.SelectMany(s => s).OfType<string>().Where(s => s.Length > 0).Distinct(StringComparer.Ordinal),
+    ];
+
     /// <summary>Reads the config and the files it points at. Returns null, with every
     /// problem in <paramref name="errors"/>, unless all of it is usable.</summary>
     public static RestoreGuardConfig? Load(string path, List<string> errors)

@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > what to fix.
 
 ### Added
+- **`restoreguard discover [hosts]` lists what the config does not cover.** It looks
+  at machines with fixed read-only commands and finds databases, Proxmox guests and
+  backup jobs, volume claims, datasets, backup folders and repositories, schedules
+  and disks. For most of what is missing it suggests a config entry that has passed
+  the config check. It also works without a config, as a first step, and with
+  `--json`. What `trueNas.excludeDatasets` lists is neither searched nor named,
+  also where another machine mounts it.
 - `restoreguard schema [config|reporting|suppressions]` prints the JSON Schema of
   a config file, with every setting described. It is built from the types the
   installed version reads, so the two always match. A `"$schema"` key is allowed
@@ -55,10 +62,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and images you built on an official one, recognized by their data folder.
   Exporters, `mongo-express`, PostgREST and dump sidecars no longer count as
   databases.
+- The audit no longer reads the environment of containers, where passwords often
+  are. It asks Docker for name, state, image, labels and mounts only.
 - Audit progress and `doctor` name the config section a line belongs to
   (`[dockerHosts]`, was `[docker]`).
 
 ### Fixed
+- **A Docker host whose daemon was down passed as one without containers**, so
+  nothing on it was checked and the audit stayed green. It is a provider error now.
+- The console report ended with "Overall: Green" when probes had failed and the rest
+  was fine. It now says that the picture is not complete.
 - **A dead dump job could hide behind another host's.** With one job per host, a
   container that has the same name on both was green as long as one host still
   had a dump. A dump now counts only for the hosts its job covers.

@@ -8,6 +8,11 @@ namespace RestoreGuard.Providers;
 public interface ISshProvider
 {
     Task<SshResult> RunAsync(string hostAlias, string command, CancellationToken ct = default);
+
+    /// <summary>Which machine a destination leads to: the same text for every alias, name
+    /// and login of one machine. Up to the first space it is the machine's address.</summary>
+    Task<string> ResolveAsync(string destination, CancellationToken ct = default) =>
+        Task.FromResult(destination[(destination.LastIndexOf('@') + 1)..]);
 }
 
 public sealed record SshResult(int ExitCode, string StdOut, string StdErr);

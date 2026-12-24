@@ -149,5 +149,17 @@ by severity, then suppressed findings, then the active suppression list.
 Findings you have consciously decided to accept can be silenced — with a
 reason, an owner date, and an expiry — via xref:suppressions.adoc[suppressions].
 
+== See what is missing: `discover`
+
+[source,shell]
+----
+restoreguard discover
+----
+
+The audit only judges what is in the config. `discover` looks at the same machines
+and lists what the config leaves out, with the entries to add. You can also start
+with it instead of the wizard: `restoreguard discover root@192.0.2.10 nas` needs no
+config. See xref:discover.adoc[What is not covered yet].
+
 When the report looks right, wire it into cron or a systemd timer with
 `--json` and the exit codes — see xref:automation.adoc[Automation & JSON output].

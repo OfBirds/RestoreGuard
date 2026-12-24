@@ -81,7 +81,9 @@ xref:configuration.adoc[configuration reference]):
   metadata and list requests only. It never writes a probe object or reads object bodies.
 * *Disks* — SMART health on the machines that own the physical disks.
 
-The full rule catalog is in xref:checks.adoc[What gets checked].
+The full rule catalog is in xref:checks.adoc[What gets checked]. What your config
+leaves out, `restoreguard discover` finds: see
+xref:discover.adoc[What is not covered yet].
 
 == Ready to try it?
 

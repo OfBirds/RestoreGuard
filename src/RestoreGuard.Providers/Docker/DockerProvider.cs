@@ -21,15 +21,11 @@ public sealed class DockerProvider(ISshProvider ssh) : IDockerProvider
 {
     public async Task<IReadOnlyList<Service>> GetServicesAsync(DockerHostConfig host, CancellationToken ct = default)
     {
-        var docker = Shell.Command(host.DockerPath);
-        var inspect = await ssh.RunAsync(
-            host.Alias,
-            $"ids=$({docker} ps -aq); [ -z \"$ids\" ] && echo '[]' || {docker} inspect $ids",
-            ct);
+        var inspect = await ssh.RunAsync(host.Alias, InspectCommand(host.DockerPath), ct);
         if (inspect.ExitCode != 0)
             throw new ProviderException($"docker inspect on {host.Alias} failed: {Truncate(inspect.StdErr)}");
 
-        var containers = DockerInspectParser.Parse(inspect.StdOut);
+        var containers = DockerInspectParser.ParseLines(inspect.StdOut);
 
         var projects = new Dictionary<string, ComposeProjectConfig?>(StringComparer.Ordinal);
         foreach (var c in containers)
@@ -41,6 +37,20 @@ public sealed class DockerProvider(ISshProvider ssh) : IDockerProvider
 
         return ServiceAssembler.Build(host.Alias, containers, projects);
     }
+
+    /// <summary>Prints every container as one line of JSON, with only the fields that are
+    /// used: the whole inspect output also carries each container's environment, passwords
+    /// included. When ps fails the command must fail too, or a host whose daemon is down
+    /// would look like one without containers.</summary>
+    public static string InspectCommand(string dockerPath)
+    {
+        var docker = Shell.Command(dockerPath);
+        return $"ids=$({docker} ps -aq) || exit 1; [ -z \"$ids\" ] || {docker} inspect --format '{InspectFormat}' $ids";
+    }
+
+    private const string InspectFormat = """
+        {"Name":{{json .Name}},"State":{"Status":{{json .State.Status}}},"Config":{"Image":{{json .Config.Image}},"Labels":{{json .Config.Labels}}},"Mounts":{{json .Mounts}}}
+        """;
 
     private async Task<ComposeProjectConfig?> TryResolveProjectAsync(
         DockerHostConfig host, InspectedContainer c, CancellationToken ct)
