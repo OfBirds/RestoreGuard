@@ -68,6 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   databases.
 - The audit no longer reads the environment of containers, where passwords often
   are. It asks Docker for name, state, image, labels and mounts only.
+- MongoDB.Driver 3.14.2 for the MongoDB report destination (was 3.13.0). It fixes
+  several CVEs in the driver.
 - Audit progress and `doctor` name the config section a line belongs to
   (`[dockerHosts]`, was `[docker]`).
 
