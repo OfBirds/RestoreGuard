@@ -347,7 +347,7 @@ public static class Doctor
             ok = configErrors.Count == 0 && requirements.All(r => r.Ok),
             configErrors,
             requirements,
-        }, InteractiveMode.WizardJson));
+        }, InteractiveMode.StdoutJson));
 
     private static async Task<DoctorResult> CheckAsync(string host, string section, string requirement, Func<Task<string?>> findProblem)
     {

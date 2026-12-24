@@ -81,6 +81,8 @@ the global-tool route needs `DOTNET_ROOT` exported and `~/.dotnet/tools` on
 
 == First run: the wizard
 
+TIP: Would you rather have it done? See xref:agent-setup.adoc[Have an agent set it up].
+
 Run the bare command in the directory where you want your config to live:
 
 [source,shell]

@@ -304,7 +304,7 @@ public sealed partial class DiscoveryProvider(ISshProvider ssh)
     }
 
     private static IEnumerable<Line> Lines(string output) =>
-        output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => new Line(l.Split('\t')));
+        output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => new Line(l.TrimEnd('\r').Split('\t')));
 
     private static IEnumerable<JsonElement> Items(string json) => JsonDocument.Parse(json).RootElement.EnumerateArray();
 

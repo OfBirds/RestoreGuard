@@ -27,7 +27,10 @@ restoreguard doctor       # preflight: verify every configured requirement per h
 restoreguard audit        # the audit: colored RED/YELLOW/GREEN report
 restoreguard audit --json # stable machine-readable report on stdout
 restoreguard schema       # JSON Schema of the config: every setting, described
+restoreguard guide        # how to set this up for someone else, step by step
 ```
+
+Would you rather have an agent set it up? Tell it to run `restoreguard guide` and follow it.
 
 It audits your hosts **read-only over SSH** (Docker/compose, Proxmox + PBS,
 vzdump, TrueNAS, restic/borg/kopia/snapper, Home Assistant, off-site sync, SMART)

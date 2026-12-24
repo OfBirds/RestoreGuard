@@ -1,0 +1,50 @@
+= Have an agent set it up
+
+You don't have to do the setup yourself. Any agent, or a colleague, with a terminal on
+your machine can do it. Tell them:
+
+____
+Run `restoreguard guide` and follow it.
+____
+
+The guide is built into the program, so it always fits the version you have. It says what
+to ask you, in which order to work, and what to leave to you.
+
+== What to allow
+
+`restoreguard` is the only command it needs. `discover`, `doctor` and `audit` read your
+machines over the SSH access you already have, with fixed commands that change nothing.
+There is no reason to allow `ssh` itself, or a shell on those machines.
+
+So allow two things: to run `restoreguard`, and to write in the folder with the config.
+
+A config can't smuggle a command onto your machines. Every value is quoted there, and
+values that could change what a command does are refused.
+
+Two things to keep in mind:
+
+* Reports name your machines, containers and datasets, and the agent reads them. What
+  should stay private, put into `trueNas.excludeDatasets` first: see
+  xref:discover.adoc[What is not covered yet].
+* The config can name a place to send reports to (`reportingFile`). Look at that file, too.
+
+== What you will be asked
+
+* Which machines are there, and how are they reached?
+* Is anything off limits?
+* How often does each backup job run?
+* What is disposable and needs no backup?
+* Which copies leave the house?
+* Who should hear about a problem, and how?
+
+== Check the result
+
+A green report is easy to get: raise a limit, leave something out, suppress the rest. The
+guide forbids all of that without your word. See for yourself:
+
+* `suppressions.json`: is every reason in it yours?
+* The config: is any age limit longer than what you said?
+* `restoreguard discover`: is there a reason for everything under *NOT COVERED*?
+
+An agent only does the setup. The audit is plain code: the same machines and the same
+config always give the same report.

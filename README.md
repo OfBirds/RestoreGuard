@@ -79,7 +79,9 @@ What the config leaves out, no check sees. `restoreguard discover` looks at the
 machines and lists it: databases, guests, volume claims, datasets, backup folders and
 jobs that no section covers yet, with the config entries to add.
 
-Everything is **read-only**: no state is written to any audited host. There is no
+Everything is **read-only**: no state is written to any audited host. What the backup
+tools do on every run, they do here too: borg locks its repository while it is read,
+restic and kopia fill their cache, and kopia writes its log. There is no
 AI in the audit path — the engine is deterministic plumbing, and any AI-assisted
 presentation will only ever consume the finished report, optionally and
 bring-your-own-key.
@@ -177,9 +179,14 @@ restoreguard audit       # the audit: colored RED/YELLOW/GREEN report
 restoreguard audit --json   # stable machine-readable report on stdout
 restoreguard doctor --json  # the same preflight as one JSON document
 restoreguard schema      # JSON Schema of the config: every setting, described
+restoreguard guide       # how to set this up for someone else, step by step
 restoreguard --version   # version + build commit
 restoreguard help
 ```
+
+**Have an agent set it up:** tell it to run `restoreguard guide` and follow it. That
+prints what to ask you, the steps, and what to leave to you. `restoreguard` is the only
+command it needs, no shell on your machines.
 
 A misspelled or unknown setting is an error with a suggestion, never silently
 ignored. `-c/--config <path>` selects a config file (default `./restoreguard.json`);

@@ -1,7 +1,7 @@
 namespace RestoreGuard.Cli;
 
 /// <summary>Parsed command line. Command is one of: audit, doctor, discover, init, schema,
-/// help, version, interactive. Schema names the file whose schema to print. Hosts are the
+/// guide, help, version, interactive. Schema names the file whose schema to print. Hosts are the
 /// SSH destinations given to discover. ConfigGiven: ConfigPath is not the default.</summary>
 public sealed record ParsedArgs(string Command, string ConfigPath, bool Json, string? Error = null, string Schema = "config",
     IReadOnlyList<string>? Hosts = null, bool ConfigGiven = false);
@@ -21,7 +21,7 @@ public static class CliArgs
         {
             switch (args[i])
             {
-                case "audit" or "doctor" or "discover" or "init" or "schema" when command is null:
+                case "audit" or "doctor" or "discover" or "init" or "schema" or "guide" when command is null:
                     command = args[i];
                     break;
                 case var name when command == "schema" && schema is null && ConfigJson.Schemas.ContainsKey(name):

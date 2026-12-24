@@ -4,6 +4,9 @@ Greylag Goose is deliberately a *one-shot CLI*: it composes with the scheduler
 you already run instead of shipping its own daemon. Cron, a systemd timer, or a
 CI job plus the exit codes and `--json` cover the "audit me every night" case.
 
+The setup can be scripted as well: `restoreguard guide` prints the steps, and
+`restoreguard schema` every setting. See xref:agent-setup.adoc[Have an agent set it up].
+
 == Exit codes
 
 For `restoreguard audit`. `doctor` and xref:discover.adoc[`discover`] have their own,
@@ -123,6 +126,13 @@ failures are as loud as findings.
   /home/auditor/.local/bin/restoreguard audit --json > /dev/null \
   || echo "backup audit RED or failed - check the report folder" | mail -s "goose alarm" you@example.com
 ----
+
+[IMPORTANT]
+====
+Keep the audit and the backups apart. borg locks its repository while the audit reads
+it, and a `borg create` that starts at that moment gives up after a second, unless it
+runs with `--lock-wait`. An audit during a borg backup can't read the repository either.
+====
 
 Because a partial audit exits `1` too, "the audit itself broke" and "a backup
 is bad" both raise the alarm — there is no state where failure looks like
