@@ -75,9 +75,12 @@ public sealed class TrueNasProvider(ISshProvider ssh)
 
         foreach (var task in syncTasks.Where(t => t.Direction == "PUSH"))
         {
+            var source = task.Path.StartsWith("/mnt/", StringComparison.Ordinal) ? task.Path[5..] : task.Path;
+            if (IsExcluded(source, config))
+                continue;
             artifacts.Add(new BackupArtifact(
                 Tier: BackupTier.CloudSync,
-                TargetService: task.Path.StartsWith("/mnt/", StringComparison.Ordinal) ? task.Path[5..] : task.Path,
+                TargetService: source,
                 Location: $"cloudsync task {task.Id}: {task.Description} -> {task.DestinationFolder}",
                 Timestamp: task.TimeFinished ?? task.TimeStarted ?? DateTimeOffset.MinValue,
                 SizeBytes: 0,

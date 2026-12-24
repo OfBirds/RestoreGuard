@@ -16,6 +16,9 @@ public sealed class DbDumpProvider(ISshProvider ssh)
         if (result.ExitCode != 0)
             throw new ProviderException($"listing {path} on {hostAlias} failed: {result.StdErr.Trim()}");
 
-        return DumpListingParser.Parse(result.StdOut, $"{hostAlias}:{path}", sqlMethod);
+        return DumpListingParser.Parse(result.StdOut, Folder(hostAlias, path), sqlMethod);
     }
+
+    /// <summary>The folder part of every artifact's Location.</summary>
+    public static string Folder(string hostAlias, string path) => $"{hostAlias}:{path}";
 }

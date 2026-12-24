@@ -267,10 +267,11 @@ public static class AuditRunner
         };
 
         List<ICheck> checks = [new MountDriftCheck(), new ConfigDriftCheck(), new StorageCapacityCheck(new StorageCapacityOptions())];
-        foreach (var dbc in config.LogicalDbBackups ?? [])
+        if (config.LogicalDbBackups is { Count: > 0 } dumpJobs)
         {
-            checks.Add(new DbBackupCoverageCheck(new DbBackupCoverageOptions(
-                dbc.CoversHosts, TimeSpan.FromHours(dbc.MaxDumpAgeHours), dbc.Method, dbc.RequireProdNaming)));
+            checks.Add(new DbBackupCoverageCheck([.. dumpJobs.Select(job => new DbBackupCoverageOptions(
+                job.CoversHosts, TimeSpan.FromHours(job.MaxDumpAgeHours), job.Method, job.RequireProdNaming,
+                Folder: DbDumpProvider.Folder(job.Host, job.Path)))]));
         }
         if (config.PveNodes is { Count: > 0 })
         {

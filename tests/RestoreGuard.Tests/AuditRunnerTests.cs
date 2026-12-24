@@ -25,6 +25,20 @@ file sealed class PlexHostSsh(string stdout) : ISshProvider
         Task.FromResult(new SshResult(0, stdout, ""));
 }
 
+/// <summary>Two Docker hosts, each with a database container called app-db and a dump job
+/// of its own. The job on host2 is dead: its folder is empty.</summary>
+file sealed class DeadDumpJobSsh : ISshProvider
+{
+    public Task<SshResult> RunAsync(string hostAlias, string command, CancellationToken ct = default)
+    {
+        var newest = DateTimeOffset.UtcNow.AddHours(-3);
+        return Task.FromResult(new SshResult(0,
+            command.Contains("docker") ? """[{"Name":"/app-db","State":{"Status":"running"},"Config":{"Image":"postgres:16"}}]"""
+            : hostAlias == "host1" ? $"app-db_{newest:yyyyMMdd}.sql.gz\t50000\t{newest.ToUnixTimeSeconds()}\n"
+            : "", ""));
+    }
+}
+
 // reports-env collection: with no reporting configured the audit persists to the
 // DEFAULT folder, so these tests must redirect it (env var) away from the real
 // per-user documents folder — and env vars are process-wide.
@@ -101,6 +115,25 @@ public class AuditRunnerTests : IDisposable
         // Even with no reporting section, the report was persisted (default folder).
         Assert.Contains("report ok    folder", progress);
         Assert.True(File.Exists(Path.Combine(_dir.FullName, "default-reports", "latest.json")));
+    }
+
+    [Fact]
+    public async Task DeadDumpJob_IsNotHiddenByASameNamedDatabaseOnAnotherHost()
+    {
+        var config = new RestoreGuardConfig(
+            [new DockerHostConfig("host1"), new DockerHostConfig("host2")],
+            [
+                new LogicalDbBackupConfig("host1", "/dumps", ["host1"], RequireProdNaming: false),
+                new LogicalDbBackupConfig("host2", "/dumps", ["HOST2"], RequireProdNaming: false),
+            ]);
+
+        var (exit, stdout, _) = await RunAsync(config, _dir.FullName, new DeadDumpJobSsh());
+
+        Assert.Equal(1, exit);
+        using var report = JsonDocument.Parse(stdout);
+        var finding = Assert.Single(report.RootElement.GetProperty("findings").EnumerateArray());
+        Assert.Equal("db-backup/uncovered", finding.GetProperty("ruleId").GetString());
+        Assert.Equal("host2", finding.GetProperty("host").GetString());
     }
 
     [Theory]

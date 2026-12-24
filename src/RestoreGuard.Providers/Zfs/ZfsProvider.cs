@@ -9,7 +9,7 @@ namespace RestoreGuard.Providers.Zfs;
 /// source, and optionally a syncoid/zfs-send replica whose newest snapshot must
 /// also be fresh. Target fields come as a pair or not at all.</summary>
 public sealed record ZfsReplicationConfig(
-    [Description("Name for this dataset in the report.")]
+    [Description("Name for this dataset in the report. Must be unique.")]
     string Name,
     [Description("The machine that holds the dataset. " + ConfigText.SshDestination)]
     string SourceAlias,

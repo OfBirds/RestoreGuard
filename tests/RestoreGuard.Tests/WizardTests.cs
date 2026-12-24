@@ -279,6 +279,19 @@ public class WizardTests : IDisposable
     }
 
     [Fact]
+    public async Task ExcludedDatasetGivenAsAMountPath_BecomesTheDatasetName()
+    {
+        var (ok, output) = await RunWizardAsync(
+            "", "n", "n",
+            "y", "truenas", "/mnt/tank/private", "", // kept as typed, it would exclude nothing
+            "");
+
+        Assert.True(ok);
+        Assert.Contains("(normalized to: tank/private)", output);
+        Assert.Equal("tank/private", Assert.Single(RestoreGuardConfig.Load(ConfigPath).TrueNas!.ExcludeDatasets!));
+    }
+
+    [Fact]
     public async Task MissingDataset_KeepAnywayIsHonored()
     {
         var (ok, _) = await RunWizardAsync(
@@ -537,6 +550,23 @@ public class WizardTests : IDisposable
         Assert.Equal(2, config.FileBackups!.Count);
         Assert.Equal("restic", config.FileBackups[0].Kind);
         Assert.Equal(("dir", "/var/backups/db-prod"), (config.FileBackups[1].Kind, config.FileBackups[1].Path));
+    }
+
+    [Fact]
+    public async Task Wizard_NeverGivesTwoSourcesTheSameName()
+    {
+        var (ok, output) = await RunWizardAsync(
+            "", "n", "n", "n",
+            "n", "n",
+            "d", "nas", "/var/backups/db-prod", "dumps", "",
+            "d", "nas", "/var/backups/db-prod", "Dumps", "", "", // taken -> asked again -> Enter = suggestion
+            "d", "nas", "/var/backups/db-prod", "", "",          // Enter again: the suggestion counts up
+            "");
+
+        Assert.True(ok);
+        Assert.Contains("PROBLEM — 'Dumps' is the name of another entry.", output);
+        Assert.Equal(["dumps", "archives nas /var/backups/db-prod", "archives nas /var/backups/db-prod 2"],
+            RestoreGuardConfig.Load(ConfigPath).FileBackups!.Select(f => f.Name));
     }
 
     [Fact]

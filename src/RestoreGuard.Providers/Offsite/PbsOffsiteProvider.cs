@@ -17,7 +17,7 @@ public sealed record PbsOffsiteConfig(
 /// lines. RcloneRemote is optional — set it to also watch the remote's capacity
 /// (`rclone about`; not every backend supports it).</summary>
 public sealed record OffsiteJobConfig(
-    [Description("Name for this job in the report.")]
+    [Description("Name for this job in the report. Must be unique.")]
     string Name,
     [Description("The machine that runs the job. " + ConfigText.SshDestination)]
     string Alias,
