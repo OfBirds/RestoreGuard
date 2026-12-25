@@ -30,6 +30,8 @@ public sealed record DashboardService
 {
     public string Name { get; init; } = "";
     public string? Url { get; init; }
+    /// <summary>What Homepage asks to see whether the service is up (siteMonitor).</summary>
+    public string? MonitorUrl { get; init; }
     /// <summary>The address behind the name in Url, if that was looked up.</summary>
     public string? Address { get; init; }
 }

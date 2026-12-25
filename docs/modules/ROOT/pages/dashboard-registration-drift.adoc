@@ -32,9 +32,9 @@ it. This check catches that gap before it becomes invisible technical debt.
   Docker host.
 . Each container is matched against the dashboard's service list:
 * Exact name match (case-insensitive) against the service name.
-* Host:port match via URI parsing against the service URL (not substring). The host
-  may be the one from the config, the address its SSH alias leads to, or, in a URL
-  with a port, another name for that address.
+* Host:port match via URI parsing against the tile's `href` and `siteMonitor` (not
+  substring). The host may be the one from the config, the address its SSH alias
+  leads to, or, in a URL with a port, another name for that address.
 * Default port handling: a service URL without an explicit port uses the
   scheme default (HTTP 80, HTTPS 443), and the container must occupy that
   port on the *host* side.
@@ -51,4 +51,5 @@ hand with a `dashboard-registration-drift/unregistered` entry keyed to
 `<host>/<container-name>`.
 
 A service behind a reverse proxy has no port in its URL, and nothing in that URL says
-which container answers. Give such a tile a `container:` with the container's name.
+which container answers. Give such a tile a `siteMonitor:` with the container's own
+address and port, or a `container:` with its name.

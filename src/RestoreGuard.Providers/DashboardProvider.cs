@@ -94,7 +94,10 @@ public sealed class DashboardProvider
         return new DashboardRegistry
         {
             IsReachable = true,
-            Services = await Task.WhenAll(ParseServicesFromYaml(result.StdOut).Select(WithAddressAsync))
+            // A tile that links to a reverse proxy still names its container in what it monitors.
+            Services = await Task.WhenAll(ParseServicesFromYaml(result.StdOut)
+                .SelectMany(tile => new[] { tile, tile with { Url = tile.MonitorUrl } })
+                .Select(WithAddressAsync))
         };
     }
 
@@ -115,10 +118,11 @@ public sealed class DashboardProvider
         //   - Group Name:
         //       - Service Name:
         //           href: http://...
+        //           siteMonitor: http://...     (optional)
         //           container: some-container   (optional)
         //
         // Match indented entries ("    - Something:") and walk sub-lines for
-        // href + container. Skip known field-names so that href:/container:
+        // these three. Skip known field-names so that href:/container:
         // lines at the same indent don't masquerade as entries.
         var serviceKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "href", "server", "icon", "description", "siteMonitor", "widget", "container" };
@@ -136,6 +140,7 @@ public sealed class DashboardProvider
                 continue;
 
             string? href = null;
+            string? siteMonitor = null;
             string? container = null;
 
             int j = i + 1;
@@ -144,6 +149,8 @@ public sealed class DashboardProvider
                 var sub = lines[j].TrimStart();
                 if (sub.StartsWith("href:"))
                     href = sub[5..].Trim().Trim('"');
+                else if (sub.StartsWith("siteMonitor:"))
+                    siteMonitor = sub[12..].Trim().Trim('"');
                 else if (sub.StartsWith("container:"))
                     container = sub[10..].Trim().Trim('"');
                 j++;
@@ -152,7 +159,7 @@ public sealed class DashboardProvider
             // Container name (lightweight docker-proxy integration) is the
             // stronger match; fall back to the YAML entry name.
             var effectiveName = container ?? raw;
-            services.Add(new DashboardService { Name = effectiveName, Url = href });
+            services.Add(new DashboardService { Name = effectiveName, Url = href, MonitorUrl = siteMonitor });
         }
 
         return services;
