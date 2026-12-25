@@ -188,6 +188,17 @@ public class DbBackupCoverageCheckTests
         Assert.Equal(Severity.Red, finding.Severity);
     }
 
+    [Theory]
+    [InlineData(1, null)]
+    [InlineData(100, "db-backup/stale")]
+    public void DbWithoutProdInItsNameIsJudgedByItsDump(int ageHours, string? rule)
+    {
+        var inventory = new LabInventory(Now, [Db("adhoc-postgres", "postgres:16")],
+            [Dump("adhoc-postgres", Now.AddHours(-ageHours), 50_000)], []);
+
+        Assert.Equal(rule, new DbBackupCoverageCheck(Options).Evaluate(inventory).SingleOrDefault()?.RuleId);
+    }
+
     [Fact]
     public void ProdDbWithoutAnyDumpIsRed()
     {

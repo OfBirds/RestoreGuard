@@ -56,22 +56,24 @@ public sealed class DbBackupCoverageCheck(params IReadOnlyList<DbBackupCoverageO
             if (expected != options.Method && hostJobs.Any(j => j.Method == expected))
                 continue;
 
+            var latest = dumps[db.Name].Where(b => hostJobs.Any(j => j.Holds(b))).MaxBy(b => b.Timestamp);
+
             if (options.RequireProdNaming)
             {
                 if (db.Name.Contains("staging", StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                if (!db.Name.Contains("prod", StringComparison.OrdinalIgnoreCase))
+                // A dump says more than the name: the job may know this container by name.
+                if (latest is null && !db.Name.Contains("prod", StringComparison.OrdinalIgnoreCase))
                 {
                     yield return new Finding(
                         "db-backup/unmatched", Severity.Red, db.Name, db.Host,
-                        $"Running DB container '{db.Name}' ({db.Image}) is neither staging nor prod by name — the dump job classifies it as unmatched and never dumps it.",
+                        $"Running DB container '{db.Name}' ({db.Image}) is neither staging nor prod by name and has no dump — the job skips such names.",
                         "Rename to the prod convention so the backup job picks it up, or suppress with a reason if it is intentionally not backed up.");
                     continue;
                 }
             }
 
-            var latest = dumps[db.Name].Where(b => hostJobs.Any(j => j.Holds(b))).MaxBy(b => b.Timestamp);
             if (latest is null)
             {
                 yield return new Finding(

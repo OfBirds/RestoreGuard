@@ -82,7 +82,7 @@ A list — one entry per dump job you run. Dump files are expected to be named
 | `coversHosts` | which `dockerHosts`' database containers this job is responsible for. Each entry must be an alias from `dockerHosts`: databases on any other machine can't be seen, so naming one is an error. To watch only the age of a dump folder, use `fileBackups` with kind `dir`
 | `maxDumpAgeHours` | freshness limit; `26` suits a nightly job with margin
 | `method` | what the job runs: `pg_dumpall`, `mysqldump`, or `mongodump`. A container whose *engine* needs a different method is a RED — a `pg_dumpall` of a MariaDB "succeeds" but is unrestorable
-| `requireProdNaming` | `true` mirrors jobs that dump only containers named `prod` (skipping `staging`) and flags unmatched ones for review; `false` expects a dump for *every* running DB container
+| `requireProdNaming` | `true` mirrors jobs that dump only containers named `prod` (skipping `staging`) and flags those with neither name nor a dump for review; `false` expects a dump for *every* running DB container
 |===
 
 A host that runs two engines needs one entry per `method`; both may name the same

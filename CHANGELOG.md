@@ -95,6 +95,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   services, compose projects and storage counted as targets. File backups, off-site jobs,
   PBS datastores, Plex, volume claims, ZFS replications, cloud-sync tasks, SQLite copies
   and dashboard entries do now, too.
+- With `requireProdNaming`, a database whose name lacks `prod` was reported as never
+  dumped even when it had a dump. The dump counts now, and is checked like any other.
 - A drive that failed SMART only because it was too hot looked like a dying one. For
   NVMe drives the finding now names the reason, and says what to do.
 - The dashboard check ignored a Docker host it could not read. That is now a

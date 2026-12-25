@@ -42,7 +42,7 @@ The classic silent killer: your backup job archives the path the compose file
 | `db-backup/empty` | RED | the dump file is zero bytes
 | `db-backup/small` | YELLOW | the dump is suspiciously small for a real database
 | `db-backup/method-mismatch` | RED | the job's dump method doesn't fit the container's engine (e.g. `pg_dumpall` against a DocumentDB image) — the file exists but cannot restore that database
-| `db-backup/unmatched` | RED | with `requireProdNaming`: a running DB container matches neither the prod convention nor the skip list — it will never be backed up until someone decides
+| `db-backup/unmatched` | RED | with `requireProdNaming`: a running DB container without a dump is named neither prod nor staging, so the job skips it until someone decides
 |===
 
 == Image backups — Proxmox (`pveNodes`)
