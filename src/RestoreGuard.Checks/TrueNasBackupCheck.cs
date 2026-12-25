@@ -22,6 +22,11 @@ public sealed class TrueNasBackupCheck(TrueNasBackupOptions options) : ICheck
 {
     public string RuleId => "truenas";
 
+    public IEnumerable<(string Host, string Service)> Targets(LabInventory inventory) =>
+        inventory.Backups
+            .Where(b => b.Tier == BackupTier.ZfsSnapshot || b.Tier == BackupTier.CloudSync && b.Method == "rclone-push")
+            .Select(b => (options.Host, b.TargetService));
+
     public IEnumerable<Finding> Evaluate(LabInventory inventory)
     {
         foreach (var snap in inventory.Backups.Where(b => b.Tier == BackupTier.ZfsSnapshot))

@@ -16,6 +16,9 @@ public sealed class FileBackupCheck(IReadOnlyList<FileBackupExpectation> expecta
 {
     public string RuleId => "file-backup";
 
+    public IEnumerable<(string Host, string Service)> Targets(LabInventory inventory) =>
+        expectations.Select(e => (e.Host, e.Name));
+
     public IEnumerable<Finding> Evaluate(LabInventory inventory)
     {
         var byName = inventory.Backups

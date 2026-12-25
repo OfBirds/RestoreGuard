@@ -23,6 +23,9 @@ public sealed class PlexCheck(PlexState state, PlexOptions options) : ICheck
 
     public string RuleId => "plex";
 
+    public IEnumerable<(string Host, string Service)> Targets(LabInventory inventory) =>
+        [(options.Host, Server), (options.Host, LibraryDb)];
+
     public IEnumerable<Finding> Evaluate(LabInventory inventory)
     {
         if (options.RequireRunning && !state.Running)

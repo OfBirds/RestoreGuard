@@ -17,6 +17,9 @@ public sealed class KubernetesCheck(
 {
     public string RuleId => "k8s";
 
+    public IEnumerable<(string Host, string Service)> Targets(LabInventory inventory) =>
+        states.SelectMany(s => s.PersistentVolumeClaims.Select(p => (s.ClusterIdentity, $"{p.Namespace}/{p.Name}")));
+
     public IEnumerable<Finding> Evaluate(LabInventory inventory)
     {
         foreach (var expected in expectations)

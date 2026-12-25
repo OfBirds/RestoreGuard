@@ -117,4 +117,59 @@ public class CheckEngineTests
 
         Assert.Empty(report.Findings);
     }
+
+    [Fact]
+    public void SuppressionThatHidesAFindingIsNotDead()
+    {
+        // An orphaned image backup names a guest that is gone, so nothing else knows the name.
+        var report = new CheckEngine([new FixedCheck(RedFinding("old-vm", "-"))])
+            .Run(LabInventory.Empty, [new("-", "old-vm", "test-rule", "kept on purpose", new DateOnly(2026, 7, 1))], Now);
+
+        Assert.Empty(report.Findings);
+        Assert.Single(report.SuppressedFindings);
+    }
+
+    [Fact]
+    public void SuppressionOfATargetThatIsFineIsNotDead()
+    {
+        // Findings have these names, but none is a service or a storage. All are healthy here.
+        var limit = TimeSpan.FromHours(26);
+        BackupArtifact Fresh(BackupTier tier, string target, string? method = null) => new(tier, target, "x", Now, 100, method, false, "ok");
+        var inventory = LabInventory.Empty with
+        {
+            CapturedAt = Now,
+            Backups =
+            [
+                Fresh(BackupTier.FileBackup, "appdata"), Fresh(BackupTier.CloudSync, "photos to cloud", "rclone-offsite"),
+                Fresh(BackupTier.CloudSync, "store1", "rclone-pbs-offsite"), Fresh(BackupTier.CloudSync, "tank/docs/sub", "rclone-push"),
+            ],
+            Dashboard = new DashboardRegistry { IsReachable = true, Services = [new DashboardService { Name = "wiki" }] },
+            Hosts = [new DockerHost { IpAddress = "docker", Containers = [new RunningContainer { Name = "wiki", Ports = [new PublishedPort { HostPort = 80 }] }] }],
+            ClusterHost = "k3s",
+        };
+        ICheck[] checks =
+        [
+            new FileBackupCheck([new("appdata", "nas", limit)]),
+            new OffsiteJobCheck([new("photos to cloud", "nas", limit)]),
+            new PbsOffsiteCheck(new("pbs", "store1", limit)),
+            new PbsMaintenanceCheck(new("main", Now, 1, Now, "OK", HostBackups: [new("laptop", Now)]), new("pbs", limit)),
+            new PlexCheck(new(true, Now, 1000, [new("db-2026-07-04", Now, 1000)], []), new("media", "/db", "/backups", limit)),
+            new SqliteHotCopyCheck([new("app dbs", "nas", "/copies", [])]),
+            new ZfsReplicationCheck([new("tank", "nas", "tank", "nas2", "backup/tank", Now, "a", Now, "a")], [new("tank", limit, limit)]),
+            new KubernetesCheck([new("home", [new("shop", "data", "Bound", null)], [], false, [], [], Now)], [new("home", "k3s", limit, VeleroRequired: false)]),
+            new TrueNasBackupCheck(new("truenas", limit, limit)),
+            new DashboardRegistrationDriftCheck(),
+        ];
+        (string Host, string Service)[] accepted =
+        [
+            ("nas", "appdata"), ("nas", "photos to cloud"), ("pbs", "store1"), ("pbs", "main"), ("pbs", "laptop"),
+            ("media", "plex media server"), ("media", "plex library db"), ("nas", "app dbs"), ("nas", "tank"), ("nas2", "tank"),
+            ("home", "shop/data"), ("truenas", "tank/docs/sub"), ("docker", "docker/wiki"), ("k3s", "dashboard-registry"),
+        ];
+
+        var report = new CheckEngine(checks).Run(inventory,
+            [.. accepted.Select(a => new Suppression(a.Host, a.Service, "any/rule", "accepted", new DateOnly(2026, 7, 1)))], Now);
+
+        Assert.Empty(report.Findings);
+    }
 }

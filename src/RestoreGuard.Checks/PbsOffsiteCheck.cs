@@ -17,6 +17,9 @@ public sealed class PbsOffsiteCheck(PbsOffsiteOptions options) : ICheck
 {
     public string RuleId => "pbs-offsite";
 
+    public IEnumerable<(string Host, string Service)> Targets(LabInventory inventory) =>
+        [(options.Host, options.TargetName)];
+
     public IEnumerable<Finding> Evaluate(LabInventory inventory)
     {
         if (options.LogError is not null)
