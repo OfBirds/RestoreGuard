@@ -395,8 +395,11 @@ public class DashboardRegistrationDriftCheckTests
                         href: http://localhost:8002
                     - Through a proxy:
                         href: https://localhost/app
+                    - Through a proxy, monitored:
+                        href: https://localhost/monitored
+                        siteMonitor: http://127.0.0.1:8003/health
                 """
-                : "by-address\t0.0.0.0:8001->80/tcp\nby-name\t0.0.0.0:8002->80/tcp\nthe-proxy\t0.0.0.0:443->443/tcp\n", ""));
+                : "by-address\t0.0.0.0:8001->80/tcp\nby-name\t0.0.0.0:8002->80/tcp\nmonitored\t0.0.0.0:8003->80/tcp\nthe-proxy\t0.0.0.0:443->443/tcp\n", ""));
     }
 
     [Fact]
@@ -407,5 +410,23 @@ public class DashboardRegistrationDriftCheckTests
         Assert.Null(probe.Error);
         var finding = Assert.Single(new DashboardRegistrationDriftCheck().Evaluate(CreateInventory() with { Dashboard = probe.Dashboard, Hosts = probe.Hosts }));
         Assert.Equal("myserver/the-proxy", finding.Service); // the key suppressions use stays the alias
+    }
+
+    [Fact]
+    public void Parser_KeepsOneEntryPerTile()
+    {
+        var tiles = DashboardProvider.ParseServicesFromYaml("""
+            - Apps:
+                - Shop:
+                    icon: shop.png
+                    href: https://shop.example.com
+                    siteMonitor: "http://192.168.1.99:8080"
+                - Wiki:
+                    href: https://wiki.example.com
+            """);
+
+        Assert.Equal(
+            [("Shop", "https://shop.example.com", "http://192.168.1.99:8080"), ("Wiki", "https://wiki.example.com", null)],
+            tiles.Select(t => (t.Name, t.Url, t.MonitorUrl)));
     }
 }
