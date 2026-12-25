@@ -12,4 +12,10 @@ public interface ICheck
     string RuleId { get; }
 
     IEnumerable<Finding> Evaluate(LabInventory inventory);
+
+    /// <summary>
+    /// The names this rule's findings can have besides services, compose projects and storage.
+    /// Without them, a suppression for one of these counts as a dead entry while all is well.
+    /// </summary>
+    IEnumerable<(string Host, string Service)> Targets(LabInventory inventory) => [];
 }

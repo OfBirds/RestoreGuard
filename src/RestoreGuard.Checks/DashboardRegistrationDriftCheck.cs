@@ -12,7 +12,15 @@ namespace RestoreGuard.Checks;
 /// </summary>
 public sealed class DashboardRegistrationDriftCheck : ICheck
 {
+    private const string Registry = "dashboard-registry";
+
+    // Host-scoped: the same container name can be on several hosts
+    private static string Key(DockerHost host, RunningContainer container) => $"{host.IpAddress}/{container.Name}";
+
     public string RuleId => "dashboard-registration-drift";
+
+    public IEnumerable<(string Host, string Service)> Targets(LabInventory inventory) =>
+        inventory.Hosts.SelectMany(h => h.Containers.Select(c => (h.IpAddress, Key(h, c)))).Append((inventory.ClusterHost, Registry));
 
     public IEnumerable<Finding> Evaluate(LabInventory inventory)
     {
@@ -20,7 +28,7 @@ public sealed class DashboardRegistrationDriftCheck : ICheck
         if (!inventory.Dashboard.IsReachable)
         {
             yield return new Finding(
-                "dashboard-registration-drift/unreachable", Severity.Red, "dashboard-registry", inventory.ClusterHost,
+                "dashboard-registration-drift/unreachable", Severity.Red, Registry, inventory.ClusterHost,
                 "Homepage dashboard ConfigMap unavailable — cannot verify service registration.",
                 "Check k3s connectivity and ConfigMap existence (`kubectl get cm/homepage-config -n homepage`). Suppression key: dashboard-registry");
             yield break;
@@ -37,10 +45,8 @@ public sealed class DashboardRegistrationDriftCheck : ICheck
 
                 if (!isRegistered)
                 {
-                    // Host-scoped suppression key
-                    var resource = $"{host.IpAddress}/{container.Name}";
                     yield return new Finding(
-                        "dashboard-registration-drift/unregistered", Severity.Yellow, resource, host.IpAddress,
+                        "dashboard-registration-drift/unregistered", Severity.Yellow, Key(host, container), host.IpAddress,
                         $"Container '{container.Name}' on {host.IpAddress} publishes ports but is not registered in the dashboard.",
                         "Add the service to services.yaml in the homepage-config ConfigMap, or suppress if intentionally unregistered.");
                 }

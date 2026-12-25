@@ -20,6 +20,9 @@ public sealed class OffsiteJobCheck(IReadOnlyList<OffsiteJobExpectation> expecta
 {
     public string RuleId => "offsite";
 
+    public IEnumerable<(string Host, string Service)> Targets(LabInventory inventory) =>
+        expectations.Select(e => (e.Host, e.Name));
+
     public IEnumerable<Finding> Evaluate(LabInventory inventory)
     {
         var byName = inventory.Backups

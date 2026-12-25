@@ -14,6 +14,9 @@ public sealed class SqliteHotCopyCheck(IReadOnlyList<SqliteHotCopyScan> scans) :
 {
     public string RuleId => "sqlite";
 
+    public IEnumerable<(string Host, string Service)> Targets(LabInventory inventory) =>
+        scans.Select(s => (s.Host, s.Name));
+
     public IEnumerable<Finding> Evaluate(LabInventory inventory)
     {
         foreach (var scan in scans)

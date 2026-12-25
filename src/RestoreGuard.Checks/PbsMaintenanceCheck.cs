@@ -20,6 +20,9 @@ public sealed class PbsMaintenanceCheck(DatastoreMaintenance info, PbsMaintenanc
 {
     public string RuleId => "pbs-maintenance";
 
+    public IEnumerable<(string Host, string Service)> Targets(LabInventory inventory) =>
+        [(options.Host, info.Datastore), .. (info.HostBackups ?? []).Select(b => (options.Host, b.Id))];
+
     public IEnumerable<Finding> Evaluate(LabInventory inventory)
     {
         if (info.GcLastRun is null)

@@ -91,6 +91,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   address in the tile with the alias, so containers that do have a tile were reported.
   It now knows the address an alias leads to, and looks up other names in tiles. For
   a tile that links to a reverse proxy it also reads the address in `siteMonitor`.
+- **Accepting a finding could trade it for a `suppression/unknown-target` warning.** Only
+  services, compose projects and storage counted as targets. File backups, off-site jobs,
+  PBS datastores, Plex, volume claims, ZFS replications, cloud-sync tasks, SQLite copies
+  and dashboard entries do now, too.
 - A drive that failed SMART only because it was too hot looked like a dying one. For
   NVMe drives the finding now names the reason, and says what to do.
 - The dashboard check ignored a Docker host it could not read. That is now a

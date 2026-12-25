@@ -21,6 +21,9 @@ public sealed class ZfsReplicationCheck(
 {
     public string RuleId => "zfs-replication";
 
+    public IEnumerable<(string Host, string Service)> Targets(LabInventory inventory) =>
+        states.SelectMany(s => new[] { (s.SourceHost, s.Name), (s.TargetHost ?? "", s.Name) });
+
     public IEnumerable<Finding> Evaluate(LabInventory inventory)
     {
         var byName = expectations.ToDictionary(e => e.Name, StringComparer.Ordinal);

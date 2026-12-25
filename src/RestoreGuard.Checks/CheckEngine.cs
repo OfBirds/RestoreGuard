@@ -25,22 +25,26 @@ public sealed class CheckEngine(IReadOnlyList<ICheck> checks)
         }
 
         // Suppression hygiene runs after filtering and is itself unsuppressible.
-        active.AddRange(AuditSuppressions(inventory, suppressions, today));
+        // An entry that hides something right now is not dead, whatever it points at.
+        var targets = checks.SelectMany(c => c.Targets(inventory)).Concat(suppressed.Select(f => (f.Host, f.Service)));
+        active.AddRange(AuditSuppressions(inventory, targets, suppressions, today));
 
         return new Report(now, active, suppressed, suppressions);
     }
 
     private static IEnumerable<Finding> AuditSuppressions(
-        LabInventory inventory, IReadOnlyList<Suppression> suppressions, DateOnly today)
+        LabInventory inventory, IEnumerable<(string Host, string Service)> targets, IReadOnlyList<Suppression> suppressions, DateOnly today)
     {
         // Everything a finding's (host, service) can legitimately reference:
-        // services, compose projects, storage targets, and backup artifact targets.
+        // services, compose projects, storage targets, and what the checks add.
         var known = new HashSet<(string Host, string Service)>(
             inventory.Services.Select(s => (s.Host.ToLowerInvariant(), s.Name.ToLowerInvariant())));
         foreach (var s in inventory.Services.Where(s => s.ComposeProject is not null))
             known.Add((s.Host.ToLowerInvariant(), s.ComposeProject!.ToLowerInvariant()));
         foreach (var st in inventory.Storage)
             known.Add((st.Host.ToLowerInvariant(), st.Name.ToLowerInvariant()));
+        foreach (var (host, service) in targets)
+            known.Add((host.ToLowerInvariant(), service.ToLowerInvariant()));
 
         foreach (var s in suppressions)
         {
